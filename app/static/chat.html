@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSU Subject Assistant</title>
+<style>
+  :root { --bg:#f5f6f8; --panel:#fff; --text:#1d2433; --muted:#6b7385; --accent:#2c5fd9; --user:#2c5fd9; --user-text:#fff; --bot:#eef1f6; --border:#dde1e8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --panel:#1c2028; --text:#e6e9ef; --muted:#959cab; --accent:#6d93f2; --user:#3b64c7; --bot:#262b35; --border:#2f3541; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  .app { max-width:820px; margin:0 auto; height:100vh; display:flex; flex-direction:column; padding:16px; gap:12px; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:space-between; }
+  h1 { font-size:18px; margin:0; }
+  .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input, textarea, button { font:inherit; color:inherit; }
+  input, textarea { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  button:disabled { opacity:.5; cursor:default; }
+  #messages { flex:1; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:80%; padding:10px 14px; border-radius:14px; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--user); color:var(--user-text); border-bottom-right-radius:4px; }
+  .bot { align-self:flex-start; background:var(--bot); border-bottom-left-radius:4px; }
+  .error { align-self:center; color:#d33; font-size:14px; }
+  .typing { color:var(--muted); font-style:italic; }
+  form { display:flex; gap:8px; }
+  form textarea { flex:1; resize:none; height:46px; }
+  .empty { color:var(--muted); margin:auto; text-align:center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>TSU Subject Assistant</h1>
+    <div class="controls">
+      <input id="studentId" placeholder="Student ID" size="12" aria-label="Student ID">
+      <button class="secondary" id="newChat" type="button">New chat</button>
+    </div>
+  </header>
+  <div id="messages"><div class="empty">Ask me which subjects to take this semester, or what a course is about.</div></div>
+  <form id="form">
+    <textarea id="input" placeholder="Type your message..." required></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+</div>
+<script>
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
+};
+const $ = (id) => document.getElementById(id);
+let threadId = store.get("tsu_thread");
+$("studentId").value = store.get("tsu_student") || "";
+$("studentId").addEventListener("change", (e) => store.set("tsu_student", e.target.value.trim()));
+
+function add(cls, text) {
+  const empty = document.querySelector(".empty"); if (empty) empty.remove();
+  const el = document.createElement("div");
+  el.className = "msg " + cls; el.textContent = text;
+  $("messages").appendChild(el); $("messages").scrollTop = $("messages").scrollHeight;
+  return el;
+}
+
+$("newChat").onclick = () => {
+  threadId = null; store.set("tsu_thread", null);
+  $("messages").innerHTML = '<div class="empty">New conversation started.</div>';
+};
+
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
+});
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const message = $("input").value.trim(); if (!message) return;
+  $("input").value = ""; $("send").disabled = true;
+  add("user", message);
+  const typing = add("bot typing", "Thinking...");
+  try {
+    const res = await fetch("/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, thread_id: threadId, student_id: $("studentId").value.trim() || null }),
+    });
+    const data = await res.json();
+    typing.remove();
+    if (!res.ok) { add("error", data.detail || "Something went wrong."); return; }
+    threadId = data.thread_id; store.set("tsu_thread", threadId);
+    add("bot", data.reply);
+  } catch (err) {
+    typing.remove(); add("error", "Network error: " + err.message);
+  } finally {
+    $("send").disabled = false; $("input").focus();
+  }
+};
+</script>
+</body>
+</html>

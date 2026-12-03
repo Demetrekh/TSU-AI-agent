@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A multi-agent assistant (LangChain + LangGraph, served by FastAPI) that helps TSU students choose subjects at semester registration. The LLM is DeepSeek via OpenRouter, the course catalog lives in Qdrant, student records come from the university main server (not built yet), and logs go to Graylog. All integrations are optional at startup; unconfigured ones are reported by `GET /health` and make the related tools return `{"error": ...}`.
+
+## Commands
+
+Windows venv at `.venv` (Python 3.14; project requires >= 3.11).
+
+- Install: `.venv\Scripts\python -m pip install -e .[dev]`
+- Run server: `.venv\Scripts\python main.py` (or `uvicorn app.main:app --reload`)
+- Tests: `.venv\Scripts\python -m pytest`; single test: `.venv\Scripts\python -m pytest tests/test_graph.py::test_handoff_to_subject_chooser_and_recommendation`
+- Load courses into Qdrant: `.venv\Scripts\python -m scripts.ingest_courses data/courses.sample.json [--recreate]`
+
+Configuration is all in `app/config.py` (pydantic-settings, reads `.env`; empty values count as unset).
+
+## Architecture
+
+**Graph** (`app/agents/graph.py`): the parent `StateGraph` routes from START by `state.active_agent` (default `general`) to one of three agent nodes: `general`, `subject_chooser`, `course_info`. Each agent node is its own compiled subgraph (model -> ToolNode -> model loop) with its own prompt (`prompts.py`) and tool list.
+
+**Handoffs** (`app/agents/handoff.py`): `transfer_to_<agent>` tools return `Command(graph=Command.PARENT, goto=<agent>)`. The command exits the current subgraph, appends the required ToolMessage, and sets `active_agent`. `active_agent` is checkpointed per `thread_id` (InMemorySaver in `app/main.py`), so later turns go straight to the agent that last had the conversation. New threads start at `general`. To add an agent, add a name in `state.py`, a prompt, a handoff tool, and an entry in `build_graph`.
+
+**Student identity**: `student_id` comes in the chat request (temporary until auth exists), is stored in graph state, and reaches tools through `InjectedState("student_id")`, so it never appears in tool schemas. Injected params must default to `None`, or ToolNode raises KeyError when the field is missing.
+
+**Data layer** (`app/services/`):
+- `university.py` defines the HTTP contract the future main server must implement: `GET /api/v1/students/{id}` and `GET /api/v1/students/{id}/passed-subjects`.
+- `courses.py` stores one Qdrant point per course via langchain-qdrant. Metadata lives under the `metadata.` payload prefix: `code`, `prerequisites`, `unlocks`, `learning_outcomes`, etc. Eligibility is computed by a payload-filter scroll plus a Python subset check of prerequisites against passed codes. `recommend_courses` then ranks eligible courses by semantic similarity to the student's interests. Course codes must match between the university API and Qdrant.
+
+**API** (`app/routers/`): `POST /chat` (student API), `GET /chatdm` (student UI), `GET /dev` (dev UI), `POST /dev/chat` (same turn, plus a `steps` trace of tool calls, results and handoffs; guarded by `X-Dev-Key` when `DEV_API_KEY` is set). Both chat endpoints go through `deps.run_turn` -> `AgentRunner.run` (`app/agents/runner.py`), which builds the trace from the messages added during the turn. The producing agent is tagged in `AIMessage.response_metadata["agent"]`, not in `name`, which would be sent to the provider.
+
+**Logging** (`app/logging_config.py`, `app/agents/callbacks.py`): log important events with `extra={"event": ..., ...}`. Context vars add request_id, thread_id and student_id to every record. graypy forwards all extras to Graylog as GELF fields. `LoggingCallbackHandler` logs every LLM call (tokens, latency) and tool call.
+
+**Tests** use `build_graph(model_factory=...)` with a scripted fake chat model and patched services, so they need no keys or servers.
+
+## Git
+
+Git currently resolves this folder to a repository rooted at the user's home directory (`C:\Users\Hp`). Don't run `git add -A` or similar there. Suggest `git init` inside this folder if version control is needed.

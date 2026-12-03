@@ -1,0 +1,33 @@
+[project]
+name = "TSU-AI-agent"
+version = "0.1.0"
+description = "Multi-agent LangGraph assistant that helps TSU students choose subjects at semester registration"
+requires-python = ">=3.11"
+
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.4",
+    "langchain>=1.0",
+    "langchain-core>=1.0",
+    "langchain-openai>=1.0",
+    "langgraph>=1.0",
+    "langchain-qdrant>=0.2",
+    "qdrant-client>=1.12",
+    "httpx>=0.27",
+    "graypy>=2.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

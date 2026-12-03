@@ -1,0 +1,117 @@
+"""Application settings, loaded from environment variables / the `.env` file.
+
+Every external integration (OpenRouter, Qdrant, the university API, Graylog) is optional
+at startup: missing values never crash the app, the dependent feature just reports that
+it is not configured. Fill in `.env` (see `.env.example`) to switch them on.
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AgentName = Literal["general", "subject_chooser", "course_info"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+        env_ignore_empty=True,  # `KEY=` in .env means "not set", so defaults apply
+    )
+
+    # --- Application -------------------------------------------------------------
+    app_name: str = "TSU AI Agent"
+    environment: Literal["development", "staging", "production"] = "development"
+    debug: bool = False
+    host: str = "0.0.0.0"
+    port: int = 8000
+    cors_origins: list[str] = ["*"]  # JSON list in .env, e.g. ["http://localhost:3000"]
+    # If set, /dev/chat requires the header `X-Dev-Key: <value>`.
+    dev_api_key: SecretStr | None = None
+
+    # --- LLM via OpenRouter ------------------------------------------------------
+    openrouter_api_key: SecretStr | None = None
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    # Optional OpenRouter attribution headers (HTTP-Referer / X-Title).
+    openrouter_app_url: str | None = None
+    openrouter_app_title: str | None = "TSU AI Agent"
+
+    llm_model: str = "deepseek/deepseek-v4-flash"
+    llm_temperature: float = 0.2
+    llm_max_tokens: int | None = None
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
+
+    # Per-agent overrides; fall back to llm_model / openrouter_api_key when unset.
+    general_agent_model: str | None = None
+    general_agent_api_key: SecretStr | None = None
+    subject_chooser_agent_model: str | None = None
+    subject_chooser_agent_api_key: SecretStr | None = None
+    course_info_agent_model: str | None = None
+    course_info_agent_api_key: SecretStr | None = None
+
+    # --- Embeddings (OpenAI-compatible endpoint) ----------------------------------
+    # Fall back to the OpenRouter key / base URL when unset.
+    embedding_api_key: SecretStr | None = None
+    embedding_base_url: str | None = None
+    embedding_model: str = "openai/text-embedding-3-small"
+    embedding_dimensions: int | None = None
+
+    # --- Qdrant -------------------------------------------------------------------
+    qdrant_url: str | None = None  # e.g. https://xxxx.cloud.qdrant.io:6333
+    qdrant_api_key: SecretStr | None = None
+    qdrant_courses_collection: str = "tsu_courses"
+    qdrant_prefer_grpc: bool = False
+    qdrant_timeout_seconds: int = 10
+    retriever_top_k: int = 5
+
+    # --- University main server ---------------------------------------------------
+    university_api_base_url: str | None = None  # e.g. https://api.university.example
+    university_api_key: SecretStr | None = None  # sent as `Authorization: Bearer <key>`
+    university_api_timeout_seconds: float = 10.0
+
+    # --- Logging / Graylog --------------------------------------------------------
+    log_level: str = "INFO"
+    log_json: bool = False  # JSON lines on stdout instead of human-readable text
+    graylog_enabled: bool = False
+    graylog_host: str | None = None
+    graylog_port: int = 12201
+    graylog_protocol: Literal["udp", "tcp", "tls", "http"] = "udp"
+    graylog_http_path: str = "/gelf"
+    graylog_tls_verify: bool = True
+    graylog_tls_ca_certs: str | None = None
+    graylog_tls_certfile: str | None = None
+    graylog_tls_keyfile: str | None = None
+    graylog_facility: str = "tsu-ai-agent"
+
+    # --- Agent behaviour ----------------------------------------------------------
+    agent_recursion_limit: int = 25
+    recommendation_count: int = 10
+
+    # --- Helpers ------------------------------------------------------------------
+    def model_for(self, agent: AgentName) -> str:
+        return getattr(self, f"{agent}_agent_model") or self.llm_model
+
+    def api_key_for(self, agent: AgentName) -> SecretStr | None:
+        return getattr(self, f"{agent}_agent_api_key") or self.openrouter_api_key
+
+    @property
+    def llm_configured(self) -> bool:
+        return self.openrouter_api_key is not None
+
+    @property
+    def qdrant_configured(self) -> bool:
+        return bool(self.qdrant_url)
+
+    @property
+    def university_api_configured(self) -> bool:
+        return bool(self.university_api_base_url)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

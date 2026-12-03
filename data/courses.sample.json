@@ -1,0 +1,112 @@
+[
+  {
+    "code": "CS101",
+    "name": "Introduction to Programming",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Fall",
+    "prerequisites": [],
+    "unlocks": ["CS102", "CS201"],
+    "description": "First course in programming using Python: variables, control flow, functions, basic data structures and problem solving.",
+    "learning_outcomes": ["Write and debug small Python programs", "Use lists, dictionaries and functions", "Break problems into algorithmic steps"]
+  },
+  {
+    "code": "MATH101",
+    "name": "Calculus I",
+    "credits": 6,
+    "department": "Mathematics",
+    "semester": "Fall",
+    "prerequisites": [],
+    "unlocks": ["MATH201", "CS301"],
+    "description": "Limits, derivatives and integrals of single-variable functions with applications.",
+    "learning_outcomes": ["Compute limits and derivatives", "Apply integration to areas and rates of change"]
+  },
+  {
+    "code": "CS102",
+    "name": "Object-Oriented Programming",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Spring",
+    "prerequisites": ["CS101"],
+    "unlocks": ["CS210", "CS220"],
+    "description": "Classes, objects, inheritance, interfaces and design principles, using Java.",
+    "learning_outcomes": ["Design programs with classes and interfaces", "Apply SOLID principles"]
+  },
+  {
+    "code": "CS201",
+    "name": "Data Structures and Algorithms",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Fall",
+    "prerequisites": ["CS101"],
+    "unlocks": ["CS301", "CS310"],
+    "description": "Arrays, linked lists, trees, graphs, hashing, sorting and searching; algorithm complexity analysis.",
+    "learning_outcomes": ["Choose appropriate data structures", "Analyse time and space complexity", "Implement graph algorithms"]
+  },
+  {
+    "code": "MATH201",
+    "name": "Linear Algebra",
+    "credits": 6,
+    "department": "Mathematics",
+    "semester": "Spring",
+    "prerequisites": ["MATH101"],
+    "unlocks": ["CS301"],
+    "description": "Vectors, matrices, linear transformations, eigenvalues and eigenvectors.",
+    "learning_outcomes": ["Solve linear systems", "Work with eigenvalues and matrix decompositions"]
+  },
+  {
+    "code": "CS210",
+    "name": "Web Development",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Fall",
+    "prerequisites": ["CS102"],
+    "unlocks": [],
+    "description": "Building web applications: HTML, CSS, JavaScript, REST APIs and a backend framework.",
+    "learning_outcomes": ["Build a full-stack web application", "Design and consume REST APIs"]
+  },
+  {
+    "code": "CS220",
+    "name": "Databases",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Spring",
+    "prerequisites": ["CS102"],
+    "unlocks": [],
+    "description": "Relational model, SQL, normalization, transactions and an introduction to NoSQL databases.",
+    "learning_outcomes": ["Write complex SQL queries", "Design normalized database schemas"]
+  },
+  {
+    "code": "CS301",
+    "name": "Machine Learning",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Fall",
+    "prerequisites": ["CS201", "MATH201"],
+    "unlocks": ["CS401"],
+    "description": "Supervised and unsupervised learning: regression, classification, neural networks, model evaluation.",
+    "learning_outcomes": ["Train and evaluate ML models", "Understand neural network fundamentals"]
+  },
+  {
+    "code": "CS310",
+    "name": "Operating Systems",
+    "credits": 6,
+    "department": "Computer Science",
+    "semester": "Spring",
+    "prerequisites": ["CS201"],
+    "unlocks": [],
+    "description": "Processes, threads, scheduling, memory management, file systems and concurrency.",
+    "learning_outcomes": ["Explain how an OS manages resources", "Write concurrent programs safely"]
+  },
+  {
+    "code": "BUS101",
+    "name": "Introduction to Business",
+    "credits": 5,
+    "department": "Business",
+    "semester": "Fall",
+    "prerequisites": [],
+    "unlocks": [],
+    "description": "Overview of management, marketing, finance and entrepreneurship.",
+    "learning_outcomes": ["Read basic financial statements", "Draft a simple business plan"]
+  }
+]

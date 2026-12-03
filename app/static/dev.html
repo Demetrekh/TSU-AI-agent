@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSU Agent Console</title>
+<style>
+  :root { --bg:#f5f6f8; --panel:#fff; --text:#1d2433; --muted:#6b7385; --accent:#2c5fd9; --bot:#eef1f6; --border:#dde1e8; --code:#f3f4f7;
+          --tool:#8a5a00; --result:#1d7a46; --handoff:#a3329b; --agent:#2c5fd9; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --panel:#1c2028; --text:#e6e9ef; --muted:#959cab; --accent:#6d93f2; --bot:#262b35; --border:#2f3541; --code:#161a21;
+          --tool:#e0b252; --result:#5fcf8f; --handoff:#e07bd8; --agent:#6d93f2; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  .app { height:100vh; display:grid; grid-template-rows:auto 1fr; gap:12px; padding:16px; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+  h1 { font-size:17px; margin:0; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .meta { color:var(--muted); font-size:12px; font-family:ui-monospace,Consolas,monospace; }
+  input, textarea, button { font:inherit; color:inherit; }
+  input, textarea { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:7px 10px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:7px 14px; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  button:disabled { opacity:.5; }
+  .main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:12px; min-height:0; }
+  @media (max-width:860px) { .main { grid-template-columns:1fr; grid-template-rows:1fr 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; display:flex; flex-direction:column; min-height:0; }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0; padding:10px 14px; border-bottom:1px solid var(--border); }
+  .scroll { flex:1; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:85%; padding:8px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .bot { align-self:flex-start; background:var(--bot); }
+  .bot small { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
+  .error { color:#d33; }
+  form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--border); }
+  form textarea { flex:1; resize:none; height:42px; }
+  .turn { border-top:1px dashed var(--border); padding-top:6px; color:var(--muted); font-size:12px; }
+  .step { border-left:3px solid var(--border); padding:4px 10px; }
+  .step .head { font-weight:600; font-size:13px; }
+  .step pre { margin:4px 0 0; background:var(--code); padding:6px 8px; border-radius:6px; overflow-x:auto; font:12px/1.45 ui-monospace,Consolas,monospace; white-space:pre-wrap; word-break:break-word; max-height:260px; overflow-y:auto; }
+  .tool_call { border-color:var(--tool); } .tool_call .head { color:var(--tool); }
+  .tool_result { border-color:var(--result); } .tool_result .head { color:var(--result); }
+  .handoff { border-color:var(--handoff); } .handoff .head { color:var(--handoff); }
+  .agent_message { border-color:var(--agent); } .agent_message .head { color:var(--agent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>TSU Agent Console <span class="meta">dev</span></h1>
+    <div class="controls">
+      <input id="studentId" placeholder="Student ID" size="12" aria-label="Student ID">
+      <input id="devKey" placeholder="Dev key (if set)" size="14" type="password" aria-label="Dev key">
+      <span class="meta" id="threadLabel">thread: new</span>
+      <button class="secondary" id="newChat" type="button">New thread</button>
+    </div>
+  </header>
+  <div class="main">
+    <section class="panel">
+      <h2>Chat</h2>
+      <div class="scroll" id="messages"></div>
+      <form id="form">
+        <textarea id="input" placeholder="Message..." required></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Trace</h2>
+      <div class="scroll" id="trace"><div class="meta">Tool calls, tool results and agent handoffs appear here.</div></div>
+    </section>
+  </div>
+</div>
+<script>
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
+};
+const $ = (id) => document.getElementById(id);
+let threadId = store.get("tsu_dev_thread");
+let turn = 0;
+$("studentId").value = store.get("tsu_dev_student") || "";
+$("studentId").addEventListener("change", (e) => store.set("tsu_dev_student", e.target.value.trim()));
+const setThread = (id) => { threadId = id; store.set("tsu_dev_thread", id); $("threadLabel").textContent = "thread: " + (id ? id.slice(0, 8) : "new"); };
+setThread(threadId);
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function scroll(box) { box.scrollTop = box.scrollHeight; }
+function addMsg(cls, text, agent) {
+  const m = el("div", "msg " + cls);
+  if (agent) m.appendChild(el("small", null, agent));
+  m.appendChild(document.createTextNode(text));
+  $("messages").appendChild(m); scroll($("messages")); return m;
+}
+function pretty(text) { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; } }
+
+const LABELS = {
+  tool_call: (s) => `[${s.agent}] calls ${s.name}`,
+  tool_result: (s) => `[${s.agent}] ${s.name} result`,
+  handoff: (s) => `[${s.agent}] transfers to ${s.name}`,
+  agent_message: (s) => `[${s.agent}] message`,
+};
+
+function renderTrace(data) {
+  const box = $("trace");
+  if (turn === 0) box.innerHTML = "";
+  turn += 1;
+  box.appendChild(el("div", "turn", `Turn ${turn} · ${data.duration_ms} ms · ${data.steps.length} steps · final agent: ${data.active_agent}`));
+  for (const s of data.steps) {
+    const step = el("div", "step " + s.type);
+    step.appendChild(el("div", "head", LABELS[s.type](s)));
+    if (s.args && Object.keys(s.args).length) step.appendChild(el("pre", null, JSON.stringify(s.args, null, 2)));
+    if (s.content) step.appendChild(el("pre", null, pretty(s.content)));
+    box.appendChild(step);
+  }
+  scroll(box);
+}
+
+$("newChat").onclick = () => { setThread(null); turn = 0; $("messages").innerHTML = ""; $("trace").innerHTML = ""; };
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const message = $("input").value.trim(); if (!message) return;
+  $("input").value = ""; $("send").disabled = true;
+  addMsg("user", message);
+  const typing = addMsg("bot", "Running...");
+  const headers = { "Content-Type": "application/json" };
+  if ($("devKey").value) headers["X-Dev-Key"] = $("devKey").value;
+  try {
+    const res = await fetch("/dev/chat", { method: "POST", headers,
+      body: JSON.stringify({ message, thread_id: threadId, student_id: $("studentId").value.trim() || null }) });
+    const data = await res.json();
+    typing.remove();
+    if (!res.ok) { addMsg("bot error", `${res.status}: ${data.detail || "error"}`); return; }
+    setThread(data.thread_id);
+    addMsg("bot", data.reply || "(no text reply)", data.active_agent);
+    renderTrace(data);
+  } catch (err) {
+    typing.remove(); addMsg("bot error", "Network error: " + err.message);
+  } finally { $("send").disabled = false; $("input").focus(); }
+};
+</script>
+</body>
+</html>

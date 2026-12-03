@@ -1,0 +1,94 @@
+"""FastAPI application. Run with `python main.py` or `uvicorn app.main:app --reload`."""
+
+import logging
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.memory import InMemorySaver
+
+from app.agents.graph import build_graph
+from app.agents.runner import AgentRunner
+from app.config import get_settings
+from app.llm import LLMNotConfiguredError
+from app.logging_config import request_id_var, setup_logging
+from app.routers import chat, dev
+from app.services.university import close_university_client
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    try:
+        # InMemorySaver keeps conversations in process memory; swap for a persistent
+        # checkpointer (e.g. Postgres/Redis) before running multiple workers.
+        app.state.runner = AgentRunner(build_graph(checkpointer=InMemorySaver()))
+        logger.info("Agent graph ready", extra={"event": "startup", "model": settings.llm_model})
+    except LLMNotConfiguredError as exc:
+        app.state.runner = None
+        logger.warning("Agent graph not started: %s", exc, extra={"event": "startup_degraded"})
+
+    for name, ok in (("qdrant", settings.qdrant_configured), ("university_api", settings.university_api_configured)):
+        if not ok:
+            logger.warning("%s is not configured; related tools will return errors", name)
+
+    yield
+    await close_university_client()
+    logger.info("Shutdown complete", extra={"event": "shutdown"})
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    setup_logging(settings)
+
+    app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def request_context(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request_id_var.set(request_id)
+        started = time.perf_counter()
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "%s %s -> %s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            extra={
+                "event": "http_request",
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            },
+        )
+        return response
+
+    @app.get("/health", tags=["health"])
+    async def health(request: Request) -> dict:
+        return {
+            "status": "ok",
+            "agent_ready": getattr(request.app.state, "runner", None) is not None,
+            "llm_configured": settings.llm_configured,
+            "qdrant_configured": settings.qdrant_configured,
+            "university_api_configured": settings.university_api_configured,
+            "graylog_enabled": settings.graylog_enabled,
+        }
+
+    app.include_router(chat.router)
+    app.include_router(dev.router)
+    return app
+
+
+app = create_app()
