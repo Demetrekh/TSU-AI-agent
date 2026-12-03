@@ -14,6 +14,7 @@ import time
 from functools import lru_cache
 
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
@@ -63,19 +64,52 @@ def get_qdrant_client() -> QdrantClient:
 
 
 @lru_cache
-def get_embeddings() -> OpenAIEmbeddings:
+def get_embeddings() -> Embeddings:
     settings = get_settings()
+    if settings.embedding_provider == "huggingface":
+        return _huggingface_embeddings()
+
     api_key = settings.embedding_api_key or settings.openrouter_api_key
     if api_key is None:
         raise VectorStoreNotConfiguredError("No embedding API key. Set EMBEDDING_API_KEY or OPENROUTER_API_KEY")
     return OpenAIEmbeddings(
-        model=settings.embedding_model,
+        model=settings.embedding_model_name,
         api_key=api_key.get_secret_value(),
         base_url=settings.embedding_base_url or settings.openrouter_base_url,
         dimensions=settings.embedding_dimensions,
         # Non-OpenAI providers expect raw strings, not pre-tokenized arrays.
         check_embedding_ctx_length=False,
     )
+
+
+def _huggingface_embeddings() -> Embeddings:
+    # Imported lazily: sentence-transformers pulls in torch, which is slow to import.
+    try:
+        from langchain_huggingface import HuggingFaceEmbeddings
+    except ImportError as exc:
+        raise VectorStoreNotConfiguredError(
+            "EMBEDDING_PROVIDER=huggingface needs langchain-huggingface and sentence-transformers. "
+            "Run: pip install -e ."
+        ) from exc
+
+    settings = get_settings()
+    model = settings.embedding_model_name
+    query_prefix, doc_prefix = settings.embedding_prefixes()
+    started = time.perf_counter()
+    embeddings = HuggingFaceEmbeddings(
+        model_name=model,
+        model_kwargs={"device": settings.embedding_device},
+        # Normalized vectors make Qdrant's cosine distance equal to the dot product the model was trained for.
+        encode_kwargs={"normalize_embeddings": True, "prompt": doc_prefix},
+        query_encode_kwargs={"normalize_embeddings": True, "prompt": query_prefix},
+    )
+    logger.info(
+        "Loaded embedding model %s",
+        model,
+        extra={"event": "embedding_model_loaded", "model": model,
+               "duration_ms": round((time.perf_counter() - started) * 1000, 1)},
+    )
+    return embeddings
 
 
 @lru_cache
@@ -117,7 +151,9 @@ async def search_courses(query: str, k: int | None = None, restrict_to_codes: li
     k = k or get_settings().retriever_top_k
     flt = models.Filter(must=[_codes_filter(restrict_to_codes)]) if restrict_to_codes else None
     started = time.perf_counter()
-    results: list[tuple[Document, float]] = await get_course_vector_store().asimilarity_search_with_score(
+    # In a thread: the first call loads the embedding model, which can take seconds.
+    store = await asyncio.to_thread(get_course_vector_store)
+    results: list[tuple[Document, float]] = await store.asimilarity_search_with_score(
         query, k=k, filter=flt
     )
     logger.info(

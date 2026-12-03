@@ -1,5 +1,6 @@
 """FastAPI application. Run with `python main.py` or `uvicorn app.main:app --reload`."""
 
+import asyncio
 import logging
 import time
 import uuid
@@ -15,9 +16,17 @@ from app.config import get_settings
 from app.llm import LLMNotConfiguredError
 from app.logging_config import request_id_var, setup_logging
 from app.routers import chat, dev
+from app.services.courses import get_embeddings
 from app.services.university import close_university_client
 
 logger = logging.getLogger(__name__)
+
+
+def _warm_up_embeddings() -> None:
+    try:
+        get_embeddings()
+    except Exception as exc:  # the search tools will report the same error to the user
+        logger.warning("Embedding model not loaded: %s", exc, extra={"event": "embedding_warmup_failed"})
 
 
 @asynccontextmanager
@@ -36,7 +45,14 @@ async def lifespan(app: FastAPI):
         if not ok:
             logger.warning("%s is not configured; related tools will return errors", name)
 
+    warmup = None
+    if settings.qdrant_configured and settings.embedding_provider == "huggingface":
+        # Load the local embedding model in the background so the first course search isn't slow.
+        warmup = asyncio.create_task(asyncio.to_thread(_warm_up_embeddings))
+
     yield
+    if warmup is not None and not warmup.done():
+        warmup.cancel()
     await close_university_client()
     logger.info("Shutdown complete", extra={"event": "shutdown"})
 
@@ -82,6 +98,8 @@ def create_app() -> FastAPI:
             "agent_ready": getattr(request.app.state, "runner", None) is not None,
             "llm_configured": settings.llm_configured,
             "qdrant_configured": settings.qdrant_configured,
+            "embedding_provider": settings.embedding_provider,
+            "embedding_model": settings.embedding_model_name,
             "university_api_configured": settings.university_api_configured,
             "graylog_enabled": settings.graylog_enabled,
         }

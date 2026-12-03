@@ -25,3 +25,15 @@ async def chat(body: ChatRequest, runner: AgentRunner = Depends(get_runner)) -> 
 async def chat_page() -> FileResponse:
     """Chat UI for students."""
     return FileResponse(STATIC_DIR / "chat.html")
+
+
+@router.get("/portal", include_in_schema=False)
+async def portal_page() -> FileResponse:
+    """Demo of the student portal's gradebook page with the chat widget embedded."""
+    return FileResponse(STATIC_DIR / "portal.html")
+
+
+@router.get("/widget.js", include_in_schema=False)
+async def widget_script() -> FileResponse:
+    """Embeddable chat widget: `<script src="<host>/widget.js" data-student-id="..." defer></script>`."""
+    return FileResponse(STATIC_DIR / "widget.js", media_type="text/javascript")

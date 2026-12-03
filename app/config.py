@@ -54,17 +54,27 @@ class Settings(BaseSettings):
     course_info_agent_model: str | None = None
     course_info_agent_api_key: SecretStr | None = None
 
-    # --- Embeddings (OpenAI-compatible endpoint) ----------------------------------
-    # Fall back to the OpenRouter key / base URL when unset.
+    # --- Embeddings -----------------------------------------------------------------
+    # "huggingface": local sentence-transformers model, free, no key (downloaded once, then cached).
+    # "openai": any OpenAI-compatible endpoint; key / base URL fall back to the OpenRouter ones.
+    # Changing provider or model changes the vectors: re-run ingest_courses with --recreate.
+    embedding_provider: Literal["huggingface", "openai"] = "huggingface"
+    embedding_model: str | None = None  # default depends on the provider, see embedding_model_name
+    # huggingface only.
+    embedding_device: str = "cpu"  # "cuda" if a GPU is available
+    # Text prepended before embedding. Unset: "query: " / "passage: " for e5 models (they were
+    # trained with them), nothing for other models.
+    embedding_query_prefix: str | None = None
+    embedding_document_prefix: str | None = None
+    # openai only.
     embedding_api_key: SecretStr | None = None
     embedding_base_url: str | None = None
-    embedding_model: str = "openai/text-embedding-3-small"
     embedding_dimensions: int | None = None
 
     # --- Qdrant -------------------------------------------------------------------
     qdrant_url: str | None = None  # e.g. https://xxxx.cloud.qdrant.io:6333
     qdrant_api_key: SecretStr | None = None
-    qdrant_courses_collection: str = "tsu_courses"
+    qdrant_courses_collection: str = "tsu_courses/bt"
     qdrant_prefer_grpc: bool = False
     qdrant_timeout_seconds: int = 10
     retriever_top_k: int = 5
@@ -98,6 +108,21 @@ class Settings(BaseSettings):
 
     def api_key_for(self, agent: AgentName) -> SecretStr | None:
         return getattr(self, f"{agent}_agent_api_key") or self.openrouter_api_key
+
+    @property
+    def embedding_model_name(self) -> str:
+        if self.embedding_model:
+            return self.embedding_model
+        if self.embedding_provider == "huggingface":
+            return "intfloat/multilingual-e5-small"  # multilingual (incl. Georgian), ~470 MB, fast on CPU
+        return "openai/text-embedding-3-small"
+
+    def embedding_prefixes(self) -> tuple[str, str]:
+        """(query prefix, document prefix) for the local embedding model."""
+        is_e5 = "e5" in self.embedding_model_name.lower()
+        query = self.embedding_query_prefix if self.embedding_query_prefix is not None else ("query: " if is_e5 else "")
+        doc = self.embedding_document_prefix if self.embedding_document_prefix is not None else ("passage: " if is_e5 else "")
+        return query, doc
 
     @property
     def llm_configured(self) -> bool:
