@@ -1,0 +1,240 @@
+[
+  {
+    "code": "DESIGN-PATTERNS",
+    "name": "Design Patterns",
+    "credits": 5.0,
+    "status": "elective",
+    "department": "Faculty of Exact and Natural Sciences, Computer Science (Bachelor)",
+    "description": "The course teaches students different design patterns, modern approaches to object-oriented programming, and the conceptual differences between structurally similar design patterns. Students learn to analyze a real task and make a specific architectural decision about it, applying object-oriented principles (SOLID). Laboratory classes focus on solving practical problems by writing software code.",
+    "learning_outcomes": [
+      "Actively uses task-appropriate design patterns in projects.",
+      "Makes the right architectural decision regarding the project based on the task at hand.",
+      "Distinguishes structurally similar design patterns from each other.",
+      "Uses design patterns in libraries of various languages.",
+      "Independently selects and analyzes different types of architectures through software code or flow diagrams."
+    ],
+    "topics": [
+      "Design patterns",
+      "Object-oriented programming approaches",
+      "Conceptual differences between similar design patterns",
+      "Object-oriented principles (SOLID)",
+      "Architectural decision making",
+      "Design patterns in libraries of various languages"
+    ],
+    "prerequisites": [
+      "OBJECT-ORIENTED-PROGRAMMING-1-CPP"
+    ],
+    "prerequisite_names": [
+      "Object Oriented Programming 1 (C++)"
+    ],
+    "source_file": "data/design patterns",
+    "unlocks": []
+  },
+  {
+    "code": "MODELING-AND-SIMULATION",
+    "name": "Modeling and Simulation",
+    "credits": 5.0,
+    "status": "required",
+    "department": "Faculty of Exact and Natural Sciences, Computer Science (Bachelor)",
+    "description": "This theoretical-seminar and laboratory course introduces students to basic simulation methods and tools for modeling and simulation of continuous, discrete and combined systems, in the context of analyzing and synthesizing the evolution (behavior) of complex systems and processes. It covers the adequacy and reliability of computer modeling, modeling of incoming data and random number generators, modeling of random variables and processes, statistical planning and analysis of modeling, analysis of output data and model stability, and verification and validation methods of simulation modeling. The laboratory part develops skills in procedural programming in C, bitwise operations for fast and effective pseudo-random number generators, discrete event simulation modeling in C, and algorithms for queuing (mass service) systems.",
+    "learning_outcomes": [
+      "Explain the fundamental concepts of modeling and simulation (B1).",
+      "Describe the basic principles and theories of modeling and simulation (B2).",
+      "Detail hard and complex processes and create a conceptual model based on dialogues with managers of real processes (B3).",
+      "Verify and validate a simulation software product (B4).",
+      "Use teamwork skills in simulation modeling processes (B5).",
+      "Identify and solve problems.",
+      "Draw conclusions on verification and validation results of a simulation software product.",
+      "Make a substantiated decision about the working quality of a simulation software product.",
+      "Use the basic principles of modeling and simulation.",
+      "Understand new methodologies and models of simulation modeling and use them in practice with modern computer technologies.",
+      "Use basic modern computer and communication technologies.",
+      "Use communication skills to present problem-solving approaches and directions of simulation modeling to a professional audience.",
+      "Report conclusions of research and analysis in oral and written form.",
+      "Work in a team.",
+      "Understand the importance of simulation modeling tasks and of professional ethics norms in engineering.",
+      "Protect another person's data during teamwork.",
+      "Understand the importance of theory and practice and defend a harmonious balance between them.",
+      "Understand the importance and necessity of a hierarchical structure.",
+      "Evaluate own knowledge to determine the need for further studies."
+    ],
+    "topics": [
+      "System, model and simulation modeling",
+      "Discrete event simulation modeling",
+      "Time management in simulation modeling",
+      "Structure and components of discrete event simulation",
+      "Continuous simulation",
+      "Linear congruential generators",
+      "Mixed congruential generators",
+      "Multiplicative congruential generators",
+      "Empirical testing of random number generators",
+      "C-program code of linear congruential generators",
+      "Method of inverse transform",
+      "Method of composition",
+      "Method of convolution",
+      "Generating discrete and continuous random variates",
+      "Modeling of queuing (mass service) systems",
+      "Programming structure and logic of mass service systems",
+      "Programming code of mass service systems in C",
+      "Alternative approaches of simulation modeling",
+      "Advantages, disadvantages and errors of simulation modeling",
+      "Components and notations in mass service systems",
+      "Review of simulation modeling software products",
+      "Recommendations for building simulation models",
+      "Verification of computer programs of modeling",
+      "Validation methods",
+      "Verification tests of computer programs of modeling",
+      "Simulation of reliability systems"
+    ],
+    "prerequisites": [
+      "DATA-ANALYSIS-AND-STATISTICS"
+    ],
+    "prerequisite_names": [
+      "Data Analysis and Statistics"
+    ],
+    "source_file": "data/modeling and simulation",
+    "unlocks": []
+  },
+  {
+    "code": "PRACTICAL-AI-FOR-IT-PROJECTS",
+    "name": "Practical AI for IT Projects",
+    "credits": 5.0,
+    "status": "elective",
+    "department": "Faculty of Exact and Natural Sciences, Computer Science (Bachelor)",
+    "description": "The course provides students with practical and theoretical knowledge on the use of modern artificial intelligence tools at various stages of software development. It teaches the principles of effective prompt formulation and the use of AI in requirements analysis, system architecture planning, code generation and optimization, testing, documentation creation and project management. The course also covers the principles of responsible and ethical use of artificial intelligence in professional activities.",
+    "learning_outcomes": [
+      "Knows the components of effective prompts and the principles of constructing them.",
+      "Knows the possibilities of using modern artificial intelligence tools at various stages of the software development lifecycle and in the project management process.",
+      "Knows the main risks and limitations associated with the use of artificial intelligence tools.",
+      "Knows the principles of responsible and ethical use of artificial intelligence in the context of software engineering.",
+      "Can compose and iteratively refine effective prompts to solve software tasks.",
+      "Can use artificial intelligence tools for code generation, debugging and refactoring.",
+      "Can develop technical documentation and test suites with the help of artificial intelligence tools.",
+      "Can evaluate generated results.",
+      "Can independently build upon acquired knowledge if needed and select and test new artificial intelligence tools for specific software tasks.",
+      "Adheres to professional ethics norms when using artificial intelligence tools."
+    ],
+    "topics": [
+      "Principles of effective prompt formulation",
+      "AI in requirements analysis",
+      "AI in system architecture planning",
+      "AI-assisted code generation and optimization",
+      "AI in testing",
+      "AI in documentation creation",
+      "AI in project management",
+      "Responsible and ethical use of AI",
+      "Risks and limitations of AI tools",
+      "Evaluation of AI-generated results"
+    ],
+    "prerequisites": [
+      "OBJECT-ORIENTED-PROGRAMMING-1-CPP"
+    ],
+    "prerequisite_names": [
+      "Object Oriented Programming 1 (C++)"
+    ],
+    "source_file": "data/practical AI for IT projects",
+    "unlocks": []
+  },
+  {
+    "code": "OBJECT-ORIENTED-PROGRAMMING-2",
+    "name": "Object Oriented Programming 2",
+    "credits": 5.0,
+    "status": "required",
+    "department": "Exact and Natural Sciences, Computer Science (Bachelor)",
+    "description": "The course covers the main constructs of the Python language, including operators, conditional and loop statements, user-defined functions and classes, inheritance and operator overloading, exception handling, processes and threads with synchronization, and working with files and databases. It also introduces data gathering and processing tools (BeautifulSoup, Scrapy, NumPy, Pandas, SciPy, NLTK), data visualization (Matplotlib, SymPy) and the creation of sample GUIs with tkinter and PyQt5. Laboratory work applies these constructs to develop programs.",
+    "learning_outcomes": [
+      "Knows the syntax of Python and its constructions.",
+      "Knows which data container should be used for the corresponding task.",
+      "Can create a function appropriate to the task (anonymous, decorator, generator).",
+      "Can define a hierarchy between abstract data types.",
+      "Can use processes and threads to improve code execution performance.",
+      "Can work with files (txt, csv, xlsx, json, pdf, word).",
+      "Can work with databases (sqlite, mongoDB).",
+      "Can create a parser for data gathering (BeautifulSoup, Scrapy).",
+      "Can process data using different modules (NumPy, Pandas, SciPy, NLTK).",
+      "Can visualize data (Matplotlib, SymPy).",
+      "Can design and create a sample GUI (tkinter, PyQt5).",
+      "Can store data in the appropriate container before use or after processing.",
+      "Can use abstract data types and functions to solve a specific task.",
+      "Can define and use a hierarchy of abstract data types for the task.",
+      "Can save data in relational and non-relational database systems.",
+      "Can gather data from the internet using a parser.",
+      "Understands the importance of professional ethics in information technology.",
+      "Understands the need to ensure the protection of other people's data during an industry project."
+    ],
+    "topics": [
+      "Standard data types and operators",
+      "Conditional and loop operators",
+      "Strings, bytes and standard modules",
+      "Data storage containers (list, tuple, dict, set, range)",
+      "User-defined functions, generators, decorators",
+      "Files and exception handling",
+      "Object-oriented programming, polymorphism, inheritance",
+      "Parallel programming: processes and threads",
+      "Relational and non-relational databases",
+      "GUI creation with tkinter and PyQt5",
+      "NumPy and SciPy",
+      "Pandas",
+      "Matplotlib and SymPy",
+      "BeautifulSoup and Scrapy",
+      "Textual data processing with NLTK"
+    ],
+    "prerequisites": [
+      "BASICS-OF-PROGRAMMING"
+    ],
+    "prerequisite_names": [
+      "Basics of Programming"
+    ],
+    "source_file": "data/python",
+    "unlocks": []
+  },
+  {
+    "code": "SOFTWARE-ENGINEERING",
+    "name": "Software Engineering",
+    "credits": 5.0,
+    "status": "required",
+    "department": "The Faculty of Exact and Natural Sciences, Computer Science (Bachelor)",
+    "description": "The course introduces students to the basic principles of software engineering, including software process cycles and function- and object-oriented analysis and design. Special attention is paid to the use of patterns in software design. It aims to develop knowledge of software quality, process models, architecture and UML-based design, together with the skills to apply them in practice.",
+    "learning_outcomes": [
+      "Student knows software quality indicators.",
+      "Student knows basic models of software life cycles and their phases.",
+      "Student knows the Agile Unified Process and its phases and disciplines.",
+      "Student knows software logical architecture and layers.",
+      "Student knows basic UML diagrams.",
+      "Student knows significant design patterns.",
+      "Student knows types of visibility areas.",
+      "Student demonstrates skills in choosing an appropriate process model for a concrete software development project.",
+      "Student demonstrates skills in developing a Use Case Model.",
+      "Student demonstrates skills in developing a Domain Model and Class Design Diagrams.",
+      "Student demonstrates skills in using design patterns in practice.",
+      "Student understands the importance of theory and practice and the need for their balance.",
+      "Student understands the need to constantly update knowledge and experience.",
+      "Student understands the importance of the ability to work independently and manage time.",
+      "Student understands the importance of professional ethics norms."
+    ],
+    "topics": [
+      "The software problem; cost, schedule and quality",
+      "Software quality and quality indicators",
+      "Software processes and development process models (waterfall, prototyping, iterative development, Rational Unified Process, timeboxing, Extreme Programming, agile processes)",
+      "Software requirements analysis and specification",
+      "Requirements document structure; Unified Modeling Language",
+      "Planning a software project; project management and detailed project plans; resource estimation",
+      "Quality planning; risk management planning; project monitoring plan",
+      "Software architecture; architecture views (module, component and connector, allocation)",
+      "Documenting and evaluating architecture design",
+      "Object-oriented design; domain model; class, interaction (sequence and collaboration) and state diagrams",
+      "UML class diagrams",
+      "Responsibility-driven design; GRASP",
+      "Design patterns; GRASP patterns (creator, information expert, low coupling, controller, high cohesion)",
+      "Designing for visibility; mapping design to code"
+    ],
+    "prerequisites": [
+      "DATA-STRUCTURES"
+    ],
+    "prerequisite_names": [
+      "Data Structures"
+    ],
+    "source_file": "data/soft",
+    "unlocks": []
+  }
+]
