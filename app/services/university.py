@@ -13,10 +13,15 @@ The main server does not exist yet. This module defines the contract it must imp
 
 Authentication: `Authorization: Bearer {UNIVERSITY_API_KEY}` (when the key is set).
 Subject `code` values must match the `code` field of the courses stored in Qdrant.
+
+Until UNIVERSITY_API_BASE_URL is set, `MockUniversityClient` serves records from
+data/students.mock.json (UNIVERSITY_MOCK_FILE), so recommendations can be tested end to end.
 """
 
+import json
 import logging
 import time
+from pathlib import Path
 
 import httpx
 from pydantic import BaseModel
@@ -103,15 +108,55 @@ class UniversityClient:
         await self._client.aclose()
 
 
-_client: UniversityClient | None = None
+class MockUniversityClient:
+    """Serves student records from a local JSON file while the main server doesn't exist.
+
+    File format: {"<student_id>": {"profile": {...StudentProfile fields}, "passed_subjects": [...]}}.
+    The file is re-read on every call, so edits apply without restarting the server.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def _student(self, student_id: str) -> dict:
+        try:
+            students = json.loads(self._path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise UniversityAPIError(f"Mock student data could not be read: {exc}") from exc
+        student = students.get(student_id) or students.get(student_id.lower())
+        if student is None:
+            raise UniversityAPIError(
+                f"Student '{student_id}' was not found. Mock students: {', '.join(sorted(students))}"
+            )
+        logger.info("Mock university data used", extra={"event": "university_mock_call", "mock_student": student_id})
+        return student
+
+    async def get_student_profile(self, student_id: str) -> StudentProfile:
+        return StudentProfile.model_validate({"student_id": student_id, **self._student(student_id).get("profile", {})})
+
+    async def get_passed_subjects(self, student_id: str) -> list[PassedSubject]:
+        return [PassedSubject.model_validate(s) for s in self._student(student_id).get("passed_subjects", [])]
+
+    async def aclose(self) -> None:
+        pass
 
 
-def get_university_client() -> UniversityClient:
+_client: UniversityClient | MockUniversityClient | None = None
+
+
+def get_university_client() -> UniversityClient | MockUniversityClient:
     global _client
     if _client is None:
         settings = get_settings()
-        if not settings.university_api_configured:
-            raise UniversityAPIError("University API is not configured. Set UNIVERSITY_API_BASE_URL in .env")
+        if settings.university_mode == "mock":
+            logger.warning(
+                "University API not configured; using mock student data from %s", settings.university_mock_path,
+                extra={"event": "university_mock_enabled"},
+            )
+            _client = MockUniversityClient(settings.university_mock_path)
+            return _client
+        if settings.university_mode is None:
+            raise UniversityAPIError("Student records are unavailable: the university server is not connected yet.")
         _client = UniversityClient(
             base_url=settings.university_api_base_url,
             api_key=settings.university_api_key.get_secret_value() if settings.university_api_key else None,

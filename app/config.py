@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     university_api_base_url: str | None = None  # e.g. https://api.university.example
     university_api_key: SecretStr | None = None  # sent as `Authorization: Bearer <key>`
     university_api_timeout_seconds: float = 10.0
+    # Used instead of the API while UNIVERSITY_API_BASE_URL is unset (for testing before the main
+    # server exists). Relative to the project root. Ignored once the API URL is set.
+    university_mock_file: str = "data/students.mock.json"
 
     # --- Logging / Graylog --------------------------------------------------------
     log_level: str = "INFO"
@@ -140,6 +143,18 @@ class Settings(BaseSettings):
     @property
     def university_api_configured(self) -> bool:
         return bool(self.university_api_base_url)
+
+    @property
+    def university_mock_path(self) -> Path:
+        path = Path(self.university_mock_file)
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+    @property
+    def university_mode(self) -> Literal["api", "mock"] | None:
+        """Where student records come from: the real API, the mock file, or nowhere."""
+        if self.university_api_configured:
+            return "api"
+        return "mock" if self.university_mock_path.is_file() else None
 
 
 @lru_cache

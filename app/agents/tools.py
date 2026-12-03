@@ -36,7 +36,8 @@ def _summary(course: Course) -> dict:
     return course.model_dump(include=_SUMMARY_FIELDS, exclude_none=True)
 
 
-_NO_STUDENT = "No student is identified in this session, so student records cannot be loaded."
+# Worded so the agent doesn't tell the student to "log in": there is no login in this assistant.
+_NO_STUDENT = "Student records are not available in this session (no student ID was provided)."
 
 
 # ---------------------------------------------------------------- university tools
@@ -83,30 +84,53 @@ async def get_eligible_courses(student_id: StudentId = None) -> str:
     return _dump({"passed_subjects": [s.code for s in passed], "eligible_courses": [_summary(c) for c in eligible]})
 
 
+async def _rank(courses: list[Course], interests: str, limit: int) -> list[Course]:
+    """Courses ranked by relevance to `interests`, filled up with the rest in catalog order."""
+    ranked: list[Course] = []
+    if interests.strip():
+        ranked = await course_service.search_courses(interests, k=limit, restrict_to_codes=[c.code for c in courses])
+    seen = {c.code for c in ranked}
+    return (ranked + [c for c in courses if c.code not in seen])[:limit]
+
+
+async def _recommend_without_records(interests: str, limit: int, reason: str) -> str:
+    """Fallback when the student's records can't be loaded: rank the whole catalog by interests."""
+    logger.warning("Recommending without student records", extra={"event": "recommend_fallback", "reason": reason})
+    courses = await course_service.list_courses()
+    ranked = await _rank(courses, interests, limit) if courses else []
+    return _dump({
+        "prerequisites_checked": False,
+        "reason": reason,
+        "note": "The student's passed subjects could not be loaded, so these are NOT filtered by eligibility. "
+        "Show each course's prerequisites so the student can check them.",
+        "recommendations": [
+            {**_summary(c), "prerequisite_names": c.prerequisite_names, "description": c.description[:300]}
+            for c in ranked
+        ],
+    })
+
+
 @tool
 async def recommend_courses(interests: str, student_id: StudentId = None, limit: int | None = None) -> str:
     """Recommend courses for the current student. Loads their passed subjects, keeps only courses whose
     prerequisites are all passed, and ranks those by relevance to `interests` (free text, may be empty).
-    `limit` defaults to the configured recommendation count (10)."""
-    if not student_id:
-        return _error(_NO_STUDENT)
+    If their records can't be loaded, returns the best matches from the whole catalog with
+    `prerequisites_checked: false`. `limit` defaults to the configured recommendation count (10)."""
     limit = limit or get_settings().recommendation_count
     try:
-        passed = await get_university_client().get_passed_subjects(student_id)
+        if not student_id:
+            return await _recommend_without_records(interests, limit, _NO_STUDENT)
+        try:
+            passed = await get_university_client().get_passed_subjects(student_id)
+        except UniversityAPIError as exc:
+            return await _recommend_without_records(interests, limit, str(exc))
         passed_codes = [s.code for s in passed]
         eligible = await course_service.get_eligible_courses(passed_codes)
         if not eligible:
             return _dump({"passed_subjects": passed_codes, "recommendations": [], "note": "No eligible courses found."})
 
-        ranked: list[Course] = []
-        if interests.strip():
-            ranked = await course_service.search_courses(
-                interests, k=limit, restrict_to_codes=[c.code for c in eligible]
-            )
-        # Fill up with remaining eligible courses if search returned fewer than `limit`.
-        seen = {c.code for c in ranked}
-        ranked += [c for c in eligible if c.code not in seen][: max(0, limit - len(ranked))]
-    except (UniversityAPIError, VectorStoreNotConfiguredError) as exc:
+        ranked = await _rank(eligible, interests, limit)
+    except VectorStoreNotConfiguredError as exc:
         return _error(str(exc))
 
     passed_set = set(passed_codes)
@@ -116,11 +140,14 @@ async def recommend_courses(interests: str, student_id: StudentId = None, limit:
             "unlocked_by": [p for p in c.prerequisites if p in passed_set],
             "description": c.description[:300],
         }
-        for c in ranked[:limit]
+        for c in ranked
     ]
-    return _dump(
-        {"passed_subjects": passed_codes, "eligible_count": len(eligible), "recommendations": recommendations}
-    )
+    return _dump({
+        "prerequisites_checked": True,
+        "passed_subjects": passed_codes,
+        "eligible_count": len(eligible),
+        "recommendations": recommendations,
+    })
 
 
 @tool

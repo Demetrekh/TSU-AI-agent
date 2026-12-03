@@ -141,7 +141,7 @@ def _codes_filter(codes: list[str]) -> models.FieldCondition:
     return models.FieldCondition(key=f"{META}.code", match=models.MatchAny(any=codes))
 
 
-def _scroll_all(flt: models.Filter) -> list[Course]:
+def _scroll_all(flt: models.Filter | None) -> list[Course]:
     client = get_qdrant_client()
     collection = get_settings().qdrant_courses_collection
     courses: list[Course] = []
@@ -184,6 +184,11 @@ async def search_courses(query: str, k: int | None = None, restrict_to_codes: li
         },
     )
     return [Course.from_payload(doc.page_content, doc.metadata, score=score) for doc, score in results]
+
+
+async def list_courses() -> list[Course]:
+    """Every course in the catalog."""
+    return await asyncio.to_thread(_scroll_all, None)
 
 
 async def get_courses_by_codes(codes: list[str]) -> list[Course]:

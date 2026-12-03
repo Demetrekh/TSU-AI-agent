@@ -41,9 +41,12 @@ async def lifespan(app: FastAPI):
         app.state.runner = None
         logger.warning("Agent graph not started: %s", exc, extra={"event": "startup_degraded"})
 
-    for name, ok in (("qdrant", settings.qdrant_configured), ("university_api", settings.university_api_configured)):
-        if not ok:
-            logger.warning("%s is not configured; related tools will return errors", name)
+    if not settings.qdrant_configured:
+        logger.warning("qdrant is not configured; course tools will return errors")
+    if settings.university_mode == "mock":
+        logger.warning("university_api is not configured; using mock students from %s", settings.university_mock_path)
+    elif settings.university_mode is None:
+        logger.warning("university_api is not configured; recommendations will not check prerequisites")
 
     warmup = None
     if settings.qdrant_configured and settings.embedding_provider == "huggingface":
@@ -101,6 +104,7 @@ def create_app() -> FastAPI:
             "embedding_provider": settings.embedding_provider,
             "embedding_model": settings.embedding_model_name,
             "university_api_configured": settings.university_api_configured,
+            "student_records": settings.university_mode or "unavailable",  # "api" | "mock" | "unavailable"
             "graylog_enabled": settings.graylog_enabled,
         }
 
