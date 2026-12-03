@@ -6,6 +6,7 @@ it is not configured. Fill in `.env` (see `.env.example`) to switch them on.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import SecretStr
@@ -13,10 +14,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AgentName = Literal["general", "subject_chooser", "course_info"]
 
+# Absolute, so `.env` and `data/` are found whatever folder a script is started from.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = PROJECT_ROOT / "data"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -74,7 +79,7 @@ class Settings(BaseSettings):
     # --- Qdrant -------------------------------------------------------------------
     qdrant_url: str | None = None  # e.g. https://xxxx.cloud.qdrant.io:6333
     qdrant_api_key: SecretStr | None = None
-    qdrant_courses_collection: str = "tsu_courses/bt"
+    qdrant_courses_collection: str = "tsu_courses"
     qdrant_prefer_grpc: bool = False
     qdrant_timeout_seconds: int = 10
     retriever_top_k: int = 5

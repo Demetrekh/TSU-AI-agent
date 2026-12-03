@@ -1,15 +1,17 @@
 """Course catalog stored in Qdrant.
 
 Each point is one course, written by `scripts/ingest_courses.py` through langchain-qdrant:
-  - `page_content`: name + description + learning outcomes (this text is embedded)
-  - `metadata`: code, name, credits, department, semester, prerequisites (list of course
-    codes), unlocks (list of course codes this course opens), learning_outcomes
+  - `page_content`: name + description + learning outcomes + topics (this text is embedded)
+  - `metadata`: code, name, credits, department, semester, status, prerequisites (list of course
+    codes), prerequisite_names, unlocks (list of course codes this course opens),
+    learning_outcomes, topics, syllabus (full source text)
 
 Prerequisite checks use `metadata.prerequisites`; semantic search uses the embeddings.
 """
 
 import asyncio
 import logging
+import re
 import time
 from functools import lru_cache
 
@@ -31,6 +33,16 @@ class VectorStoreNotConfiguredError(RuntimeError):
     pass
 
 
+def course_code_from_name(name: str) -> str:
+    """Course code derived from the course name, used until real codes exist.
+
+    "Object Oriented Programming 1 (C++)" -> "OBJECT-ORIENTED-PROGRAMMING-1-CPP".
+    The university API must return passed subjects with codes built the same way.
+    """
+    text = re.sub(r"\s*\+\s*", "+", name).replace("+", "P").replace("#", "SHARP")
+    return re.sub(r"[^A-Z0-9]+", "-", text.upper()).strip("-")
+
+
 class Course(BaseModel):
     code: str
     name: str
@@ -38,9 +50,13 @@ class Course(BaseModel):
     credits: float | None = None
     department: str | None = None
     semester: str | None = None
-    prerequisites: list[str] = []
+    status: str | None = None  # "required" / "elective"
+    prerequisites: list[str] = []  # course codes
+    prerequisite_names: list[str] = []  # as written in the syllabus
     unlocks: list[str] = []
     learning_outcomes: list[str] = []
+    topics: list[str] = []
+    syllabus: str | None = None  # full syllabus text, only returned by get_course_details
     score: float | None = None  # similarity score, set by semantic search
 
     @classmethod
