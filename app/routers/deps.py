@@ -30,14 +30,29 @@ def require_dev_key(x_dev_key: str | None = Header(default=None)) -> None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing X-Dev-Key")
 
 
+def resolve_student_id(student_id: str | None) -> str | None:
+    """The request's student_id; with mock student data and no id, the configured default student."""
+    if student_id and student_id.strip():
+        return student_id.strip()
+    settings = get_settings()
+    if settings.university_mode == "mock" and settings.university_mock_default_student:
+        return settings.university_mock_default_student
+    return None
+
+
 async def run_turn(runner: AgentRunner, body: ChatRequest) -> tuple[str, TurnResult]:
     thread_id = body.thread_id or str(uuid.uuid4())
     thread_id_var.set(thread_id)
-    if body.student_id:
-        student_id_var.set(body.student_id)
-    logger.info("Chat turn started", extra={"event": "turn_started", "message_chars": len(body.message)})
+    student_id = resolve_student_id(body.student_id)
+    if student_id:
+        student_id_var.set(student_id)
+    logger.info(
+        "Chat turn started",
+        extra={"event": "turn_started", "message_chars": len(body.message),
+               "default_student_used": student_id is not None and not body.student_id},
+    )
     try:
-        return thread_id, await runner.run(body.message, thread_id, body.student_id)
+        return thread_id, await runner.run(body.message, thread_id, student_id)
     except Exception as exc:
         logger.exception("Chat turn failed", extra={"event": "turn_failed"})
         raise HTTPException(

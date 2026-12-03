@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 
 from app.agents.runner import AgentRunner
-from app.routers.chat import STATIC_DIR
+from app.routers.chat import static_file
 from app.routers.deps import get_runner, require_dev_key, run_turn
 from app.schemas import ChatRequest, DevChatResponse
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/dev", tags=["dev"])
 @router.get("", include_in_schema=False)
 async def dev_page() -> FileResponse:
     """Chat UI for developers, showing the agent trace."""
-    return FileResponse(STATIC_DIR / "dev.html")
+    return static_file("dev.html")
 
 
 @router.post("/chat", response_model=DevChatResponse, dependencies=[Depends(require_dev_key)])

@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     # Used instead of the API while UNIVERSITY_API_BASE_URL is unset (for testing before the main
     # server exists). Relative to the project root. Ignored once the API URL is set.
     university_mock_file: str = "data/students.mock.json"
+    # Mock mode only: student used when a chat request has no student_id, so every UI gets
+    # personal recommendations. Never applied with the real API.
+    university_mock_default_student: str | None = "demo"
 
     # --- Logging / Graylog --------------------------------------------------------
     log_level: str = "INFO"
