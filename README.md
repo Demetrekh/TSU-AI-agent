@@ -4,6 +4,24 @@ A multi-agent AI assistant that helps Tbilisi State University students choose s
 
 Built with **LangChain + LangGraph**, served by **FastAPI**, with **DeepSeek** as the LLM, **Qdrant** for the course catalog, and local **sentence-transformers** embeddings.
 
+## Link
+https://tsu-ai-agent-577541802599.europe-west3.run.app/portal
+
+small widget in the right low corner.
+
+To get the tutor mode (explanations):
+ask questions like:
+┌───────────────────────────────────────┬──────────────────────────────────────┐
+│               Georgian                │               English                │
+├───────────────────────────────────────┼──────────────────────────────────────┤
+│ ამიხსენი პოლიმორფიზმი                 │ Explain polymorphism                 │
+├───────────────────────────────────────┼──────────────────────────────────────┤
+│ მასწავლე Singleton პატერნი            │ Teach me the Singleton pattern       │
+├───────────────────────────────────────┼──────────────────────────────────────┤
+│ როგორ მუშაობს მემკვიდრეობა Python-ში? │ How does inheritance work in Python? │
+├───────────────────────────────────────┼──────────────────────────────────────┤
+│ მინდა ვისწავლო დიზაინის პატერნები     │ I want to learn design patterns      │
+└───────────────────────────────────────┴──────────────────────────────────────┘ 
 ## Features
 
 - **Five cooperating agents** that hand the conversation to each other:
