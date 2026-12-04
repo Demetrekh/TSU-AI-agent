@@ -1,0 +1,22 @@
+Metadata-Version: 2.4
+Name: TSU-AI-agent
+Version: 0.1.0
+Summary: Multi-agent LangGraph assistant that helps TSU students choose subjects at semester registration
+Requires-Python: >=3.11
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn[standard]>=0.30
+Requires-Dist: pydantic>=2.7
+Requires-Dist: pydantic-settings>=2.4
+Requires-Dist: langchain>=1.0
+Requires-Dist: langchain-core>=1.0
+Requires-Dist: langchain-openai>=1.0
+Requires-Dist: langgraph>=1.0
+Requires-Dist: langchain-qdrant>=0.2
+Requires-Dist: langchain-huggingface>=0.1
+Requires-Dist: sentence-transformers>=3.0
+Requires-Dist: qdrant-client>=1.19
+Requires-Dist: httpx>=0.27
+Requires-Dist: graypy>=2.1
+Requires-Dist: langgraph-checkpoint-redis>=0.1
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"

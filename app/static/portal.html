@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>სასწავლო ბარათი</title>
+<!-- Demo page: a mock of the student portal's gradebook screen, used to show the chat widget in context. -->
+<style>
+  :root { --green:#6a9c3a; --green-dark:#5a8a2e; --green-text:#5f9a2f; --bg:#f4f5f3; --panel:#fff; --row:#f7f8f6;
+          --text:#222; --muted:#666; --border:#dfe3dc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); }
+
+  .topbar { background:var(--green); color:#fff; height:68px; display:flex; align-items:center; padding:0 18px; gap:18px;
+            box-shadow:0 2px 6px rgba(0,0,0,.15); position:sticky; top:0; z-index:10; }
+  .logo { width:52px; height:52px; flex:none; }
+  nav { display:flex; gap:4px; margin:0 auto; overflow-x:auto; scrollbar-width:none; }
+  nav a { color:#fff; text-decoration:none; display:flex; align-items:center; gap:7px; padding:22px 10px; white-space:nowrap; font-size:14.5px;
+          border-bottom:3px solid transparent; }
+  nav a.active { border-bottom-color:#fff; }
+  nav a:hover { background:rgba(255,255,255,.08); }
+  nav svg { width:18px; height:18px; flex:none; }
+  .right { display:flex; align-items:center; gap:20px; flex:none; }
+  .lang { font-weight:700; }
+  .mail { position:relative; }
+  .mail svg { width:24px; height:24px; }
+  .mail b { position:absolute; top:-8px; right:-10px; background:#2f6fd1; font-size:10px; border-radius:9px; padding:1px 5px; }
+  .user { display:flex; flex-direction:column; align-items:center; font-size:12px; }
+  .avatar { width:44px; height:44px; border-radius:50%; background:#fff; color:var(--green-dark); display:grid; place-items:center; font-weight:700; border:2px solid #fff; }
+
+  main { padding:20px 16px 120px; max-width:1900px; margin:0 auto; }
+  .crumb { background:#eef0ec; border-bottom:1px solid #ccc; padding:14px 14px; display:flex; align-items:center; gap:14px;
+           color:var(--green-text); font-size:16px; border-radius:4px 4px 0 0; }
+  .crumb svg { width:28px; height:28px; }
+  .stats { display:flex; justify-content:center; gap:30px; flex-wrap:wrap; margin:16px 0; }
+  .stat { background:#f0f0f0; border:1px solid #e2e2e2; border-radius:3px; padding:10px 20px; min-width:280px; text-align:center; font-weight:600;
+          box-shadow:0 2px 3px rgba(0,0,0,.08); }
+  .stat span { color:var(--green-text); }
+  .card { background:var(--panel); border:1px solid var(--border); }
+  .card h2 { margin:0; font-size:16px; font-weight:500; color:var(--green-text); padding:12px 14px; border-bottom:1px solid var(--border); }
+  .tools { padding:14px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--border); }
+  .btn { background:var(--green); color:#fff; border:0; padding:8px 16px; border-radius:3px; font:inherit; cursor:pointer; display:flex; gap:8px; align-items:center;
+         box-shadow:0 2px 3px rgba(0,0,0,.15); }
+  .btn svg { width:18px; height:18px; }
+  .table-wrap { padding:10px 14px 14px; overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; min-width:900px; }
+  th { background:var(--green-dark); color:#fff; text-align:left; padding:6px 6px; font-weight:600; border-right:1px solid rgba(255,255,255,.25); }
+  th.c, td.c { text-align:center; }
+  td { padding:5px 6px; border-bottom:1px solid #e8e8e8; }
+  tbody tr:nth-child(even) td { background:var(--row); }
+  tr.group td { background:#eeeeee !important; font-weight:600; }
+  tr.group span { color:var(--green-text); }
+  .caret { display:inline-block; border:7px solid transparent; border-top:9px solid var(--green-text); margin:0 8px -4px 2px; }
+  .dot { width:18px; height:18px; border-radius:50%; background:#16d02a; display:inline-block; vertical-align:middle; }
+
+  @media (max-width:900px) {
+    .topbar { gap:10px; } nav a span { display:none; } .user span { display:none; }
+    .stat { min-width:0; flex:1 1 220px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <!-- Placeholder emblem, not the university's real logo. -->
+  <svg class="logo" viewBox="0 0 52 52" aria-label="University"><circle cx="26" cy="26" r="25" fill="#fff"/><circle cx="26" cy="26" r="21" fill="#2a63b8"/>
+    <circle cx="26" cy="26" r="15" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M18 30l8-12 8 12z M21 30v4h10v-4" fill="#fff"/></svg>
+  <nav>
+    <a href="#" aria-label="მთავარი"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l10 9h-3v8h-5v-6h-4v6H5v-8H2z"/></svg></a>
+    <a href="#" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg><span>სასწავლო ბარათი</span></a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg><span>საგნების არჩევა</span></a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M8 3v4M16 3v4M8 14h2M12 14h2M16 14h0M8 17h2M12 17h2"/></svg><span>ცხრილი</span></a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M8 3v4M16 3v4M8 14h2M12 14h2M8 17h2M12 17h2"/></svg><span>მობილობა</span></a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 3v18M8 6h12M8 12h12M8 18h8"/></svg><span>სასწავლო პროგრამა</span></a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="1"/><circle cx="12" cy="12" r="2.5"/></svg><span>ფინანსები</span></a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z M9 11h7M9 15h7"/></svg><span>ცნობები</span></a>
+  </nav>
+  <div class="right">
+    <span class="lang">GE ▾</span>
+    <span class="mail"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5h20v14H2z" opacity=".95"/><path d="M2 5l10 8 10-8" fill="none" stroke="#6a9c3a" stroke-width="2"/></svg><b>17</b></span>
+    <div class="user"><div class="avatar">სტ</div><span>სტუდენტი</span></div>
+  </div>
+</header>
+
+<main>
+  <div class="crumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>სასწავლო ბარათი</div>
+
+  <div class="stats">
+    <div class="stat">საშუალო ქულა: <span id="avg"></span></div>
+    <div class="stat">დაგროვილი კრედიტები: <span id="credits"></span></div>
+    <div class="stat">GPA: <span>2.17</span></div>
+  </div>
+
+  <section class="card">
+    <h2>სასწავლო ბარათი</h2>
+    <div class="tools">
+      <button class="btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg>ბარათის ამობეჭდვა</button>
+      <button class="btn" type="button">GPA-ს კალკულატორი</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="c">#</th><th>სასწავლო კურსი</th><th>პედაგოგ(ებ)ი</th><th>სტატუსი</th><th class="c">კრედიტი</th><th class="c">სემესტრი</th><th class="c">ქულა</th><th class="c">სტატუსი</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+  // Sample data shaped like the gradebook; replace with real student records when the main server exists.
+  const courses = [
+    ["ICT წიგნიერება", "სავალდებულო", 77], ["Java Script დაპროგრამება", "", 77], ["ალგორითმები", "სავალდებულო", 77],
+    ["გაძლიერებული დაპროგრამება C-ზე", "არჩევითი", 65], ["დაპროგრამების საფუძვლები", "სავალდებულო", 77],
+    ["დისკრეტული მათემატიკა", "სავალდებულო", 83], ["კალკულუსი", "სავალდებულო", 91],
+    ["კომპიუტერის არქიტექტურა და ორგანიზაცია", "სავალდებულო", 77], ["კომუნიკაციის სწავლებები", "არჩევითი", 96],
+    ["მონაცემთა ანალიზი და სტატისტიკა", "სავალდებულო", 78], ["მონაცემთა ბაზები", "სავალდებულო", 59],
+    ["მონაცემთა ბაზის მართვის სისტემები", "", 74], ["მონაცემთა სტრუქტურები", "სავალდებულო", 77],
+    ["ობიექტზე ორიენტირებული დაპროგრამება 1 (C ++)", "სავალდებულო", 77],
+    ["ობიექტზე ორიენტირებული დაპროგრამება 2 (Java)", "სავალდებულო", 77], ["ოპერაციული სისტემები", "სავალდებულო", 85],
+    ["პროგრამული უზრუნველყოფის ტესტირება", "არჩევითი", 68], ["ქსელები", "სავალდებულო", 64],
+    ["ხელოვნური ინტელექტის საფუძვლები", "სავალდებულო", 82], ["ვებ ტექნოლოგიები", "არჩევითი", 88],
+    ["ინგლისური ენა B2", "სავალდებულო", 71],
+  ];
+  const credits = courses.length * 5;
+  const avg = (courses.reduce((s, c) => s + c[2], 0) / courses.length).toFixed(2);
+  document.getElementById("avg").textContent = avg;
+  document.getElementById("credits").textContent = credits;
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  let html = `<tr class="group"><td colspan="9"><i class="caret"></i>0000-0000/0-არ არის განსაზღვრული, არჩეული საგნები: <span>${courses.length}</span>,
+    დაგროვილი კრედიტები:<span>${credits}</span>, საშუალო ქულა:<span>${avg}</span>, GPA:<span>2.17</span></td></tr>`;
+  courses.forEach(([name, kind, score], i) => {
+    html += `<tr><td class="c">${i + 1}</td><td>${esc(name)}</td><td></td><td>${kind}</td><td class="c">5</td><td class="c">0</td>
+      <td class="c">${score.toFixed(2)}</td><td class="c">აღიარებული</td><td class="c"><i class="dot"></i></td></tr>`;
+  });
+  document.getElementById("rows").innerHTML = html;
+</script>
+
+<!-- The assistant widget. On the real platform only this tag is needed.
+     "demo" is a mock student from data/students.mock.json (used until the university API exists). -->
+<script src="/widget.js" data-student-id="demo" defer></script>
+</body>
+</html>

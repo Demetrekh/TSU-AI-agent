@@ -1,0 +1,10 @@
+# Allow-list: everything is excluded except what the image needs.
+# This keeps .env (your keys), .venv, .idea and the syllabi out of the build context.
+*
+!Dockerfile
+!pyproject.toml
+!main.py
+!app/
+!data/students.mock.json
+**/__pycache__
+**/*.pyc

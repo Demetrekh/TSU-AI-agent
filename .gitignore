@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .idea/workspace.xml
+# Temporary file written by deploy.sh (contains keys)
+.deploy-env.yaml

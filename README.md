@@ -1,20 +1,24 @@
 # TSU AI Agent
 
-A multi-agent AI assistant that helps Tbilisi State University students choose subjects at semester registration. Students ask in plain language, in Georgian or English. The assistant explains what courses are about, checks which ones they can take based on prerequisites, and recommends subjects that match their interests.
+A multi-agent AI assistant that helps Tbilisi State University students choose subjects at semester registration and study the courses they take. Students ask in plain language, in Georgian or English. The assistant explains what courses are about, checks which ones they can take based on prerequisites, recommends subjects that match their interests, and tutors them with explanations and practice exercises built from the course syllabi.
 
 Built with **LangChain + LangGraph**, served by **FastAPI**, with **DeepSeek** as the LLM, **Qdrant** for the course catalog, and local **sentence-transformers** embeddings.
 
 ## Features
 
-- **Three cooperating agents** that hand the conversation to each other:
+- **Five cooperating agents** that hand the conversation to each other:
   - `general`: greets the student, answers general questions, routes to the right specialist
   - `subject_chooser`: recommends subjects whose prerequisites the student has already passed, ranked by their interests
   - `course_info`: explains courses in depth (learning outcomes, topics, assessment, prerequisites) from the full syllabus
+  - `tutor`: teaches course topics step by step, with runnable code examples, grounded in the syllabus
+  - `exercises`: writes practice exercises (beginner, intermediate, advanced) and checks the student's answers
+- **Tutor mode**: when the conversation reaches the tutor or exercises agent, the chat widget expands into a full-page tutor (chat with code highlighting, plus a Practice Lab) that continues the same conversation, and closes again when the student goes back.
 - **Syllabus ingestion**: drop syllabus text files into `data/`. The LLM extracts the structured fields and the courses are loaded into Qdrant.
 - **Free local embeddings**: `intfloat/multilingual-e5-small` runs on CPU and handles Georgian. No API key needed.
 - **Embeddable chat widget**: a floating button for any web page, added with a single `<script>` tag.
 - **Developer UI** with a step-by-step trace of tool calls, results and agent handoffs.
 - **Structured logging** with request, thread and student context. Optional forwarding to Graylog.
+- **Conversations in Redis** (optional): they survive restarts and redeploys. Without Redis they are kept in memory.
 - **Starts with nothing configured**: missing integrations are reported by `/health` instead of crashing the app.
 
 ## Architecture
@@ -23,10 +27,10 @@ Built with **LangChain + LangGraph**, served by **FastAPI**, with **DeepSeek** a
             ┌──────────────────────────── FastAPI ────────────────────────────┐
  student ──►│ POST /chat ──► AgentRunner ──► LangGraph parent graph           │
  widget     │                                 │  routes by active_agent       │
-            │                     ┌───────────┼──────────────┐                │
-            │                     ▼           ▼              ▼                │
-            │                 general   subject_chooser  course_info          │
-            │                     └── handoff tools (transfer_to_*) ──┘       │
+            │          ┌──────────┬───────────┼──────────┬───────────┐      │
+            │          ▼          ▼           ▼          ▼           ▼      │
+            │       general subject_chooser course_info tutor   exercises   │
+            │          └──────── handoff tools (transfer_to_*) ────────┘    │
             └───────────────────────────────┬─────────────────────────────────┘
                                             │ tools
                      ┌──────────────────────┼───────────────────────┐
@@ -35,7 +39,8 @@ Built with **LangChain + LangGraph**, served by **FastAPI**, with **DeepSeek** a
               + local embeddings   records, not built yet)        (LLM)
 ```
 
-- Each agent is its own LangGraph subgraph (model → tools → model loop) with its own prompt and tools.
+- Each agent is built with LangChain's `create_agent` (model → tools → model loop) and is a node of the parent graph, with its own prompt and tools.
+- The tutor and exercises agents answer with structured output (explanation + code, or an exercise with task, starter code, hint and a hidden solution). The UI renders it as cards, and the solution never reaches the browser.
 - A handoff tool returns `Command(graph=Command.PARENT, goto=<agent>)`. The active agent is saved per conversation (`thread_id`), so the next message goes straight to it.
 - The student ID is passed to tools from graph state. It never appears in tool schemas, so the LLM can't read another student's records.
 - Eligibility is computed with a Qdrant payload filter plus a check that every prerequisite is in the student's passed subjects. The eligible courses are then ranked by semantic similarity to the student's interests.
@@ -73,6 +78,11 @@ QDRANT_API_KEY=...
 # UNIVERSITY_API_BASE_URL=
 # UNIVERSITY_API_KEY=
 
+# Conversation storage (optional; without it conversations are kept in memory)
+# Needs Redis 8 / Redis Stack (JSON + Search), e.g. a free Redis Cloud database.
+# REDIS_URL=rediss://default:password@host:port/0
+# ...or the parts: REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD, REDIS_DB, REDIS_SSL=true
+
 # Optional
 # DEV_API_KEY=some-secret            # protects /dev/chat
 # GRAYLOG_ENABLED=true
@@ -85,6 +95,7 @@ QDRANT_API_KEY=...
 | LLM key only | Chat, widget, general questions |
 | + Qdrant (after ingest) | Course search, course details, interest-based recommendations |
 | + University API (or the bundled mock students) | Eligibility checks and personal recommendations from passed subjects |
+| + Redis | Conversations survive restarts and can be shared by several instances |
 
 ### Load the course catalog
 
@@ -110,10 +121,54 @@ uv run python main.py
 | URL | What it is |
 |---|---|
 | `http://localhost:8000/portal` | Demo student portal (gradebook page) with the chat widget |
+| `http://localhost:8000/tutor` | TSU courses tutor: chat and Practice Lab (also opened by the widget) |
 | `http://localhost:8000/chatdm` | Full-page student chat |
 | `http://localhost:8000/dev` | Developer chat with tool-call / handoff trace |
 | `http://localhost:8000/health` | Which integrations are configured |
 | `http://localhost:8000/docs` | OpenAPI docs |
+
+## Docker
+
+```bash
+docker build -t tsu-ai-agent .
+docker run --rm -p 8080:8080 --env-file .env tsu-ai-agent
+```
+
+Then open `http://localhost:8080/portal`.
+
+- `.env` is passed in at run time and is never copied into the image.
+- The image uses CPU-only PyTorch and has the embedding model built in, so it starts without downloading anything.
+- Docker's `--env-file` keeps quotes as part of the value, so write `KEY=value` in `.env`, not `KEY="value"`.
+
+## Deploy to Google Cloud Run
+
+One-time setup:
+
+1. Install the [Google Cloud SDK](https://cloud.google.com/sdk/docs/install).
+2. Run:
+   ```bash
+   gcloud auth login
+   gcloud config set project YOUR_PROJECT_ID
+   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+   ```
+
+The project needs a billing account. Cloud Run scales to zero, so it costs nothing while idle.
+
+Deploy from the project root (on Windows, use Git Bash):
+
+```bash
+./deploy.sh                  # build in Google Cloud Build (uploads only the source, a few MB)
+./deploy.sh --local          # build with local Docker, push to Artifact Registry, deploy that image
+./deploy.sh --local my-project-id
+```
+
+**What the script does**
+- It reads the keys from your local `.env` (LLM, Qdrant, university API, …) and sets them as Cloud Run environment variables. `.env` itself is never uploaded.
+- It deploys to `europe-west3` with 2 GiB of memory and a single instance. Without Redis, conversations are kept in memory, so all requests must reach the same instance. With Redis in `.env` you can raise `--max-instances`.
+- The service URL is public, so `/dev` always gets a key. If `DEV_API_KEY` isn't in `.env`, the script generates one and prints it. Add it to `.env` to keep the same key on the next deploy.
+- At the end it prints the service URL, the portal link and the widget `<script>` tag.
+
+For a production deployment, move the keys to Secret Manager (`--set-secrets`) and configure Redis for conversations.
 
 ## API
 
@@ -129,6 +184,14 @@ uv run python main.py
 
 To continue the conversation, send the returned `thread_id` with the next message. `student_id` is temporary and will come from authentication once the university platform integration exists.
 
+Optional request field `agent` (`tutor`, `exercises`, ...) sends the message to that agent instead of the active one; the tutor page uses it. Replies from the tutor and exercises agents also include `kind` (`explanation`, `exercise`, `review`, `message`) and `data` (the structured reply).
+
+| Endpoint | Description |
+|---|---|
+| `GET /chat/history?thread_id=...` | The conversation so far and the active agent |
+| `POST /chat/handback` | `{"thread_id": "...", "agent": "general"}`: give the conversation to another agent (used when the student leaves the tutor page) |
+| `GET /tutor/courses` | Courses with their syllabus topics (tutor sidebar and Practice Lab) |
+
 `POST /dev/chat` takes the same body and also returns `steps` (tool calls, results, handoffs) and `duration_ms`. When `DEV_API_KEY` is set, it requires the `X-Dev-Key` header.
 
 ## Embedding the chat widget
@@ -142,6 +205,8 @@ To continue the conversation, send the returned `thread_id` with the next messag
 | `data-student-id` | none | Student ID sent with each message |
 | `data-api` | origin of the script | Base URL of the agent server |
 | `data-title` | `TSU ასისტენტი` | Panel title |
+
+When a reply comes from the tutor or exercises agent, the widget opens `/tutor` as a full-page overlay on the host page. The tutor page continues the same conversation, and closes itself when the student presses "back" or asks something the tutor doesn't handle.
 
 The widget is self-contained, with no dependencies. It supports dark mode, goes full-screen on mobile, and keeps the conversation across page reloads. Before production, restrict `CORS_ORIGINS` in `.env` to the platform's domain.
 
@@ -172,11 +237,12 @@ If records can't be loaded (no ID, unknown ID, server down), recommendations sti
 
 ```
 app/
-  agents/      graph, prompts, handoff tools, data tools, runner, logging callbacks
-  routers/     /chat, /dev, static pages, widget
-  services/    courses (Qdrant + embeddings), syllabus extraction, university API client
-  static/      chat.html, dev.html, portal.html, widget.js
-  config.py    all settings (reads .env)
+  agents/        graph, prompts, handoff tools, data tools, middleware, structured replies, runner
+  routers/       /chat, /dev, /tutor, static pages, widget
+  services/      courses (Qdrant + embeddings), syllabus extraction, university API client
+  static/        chat.html, dev.html, portal.html, tutor.html, widget.js
+  checkpointer.py  Redis or in-memory conversation storage
+  config.py      all settings (reads .env)
 scripts/       ingest_courses.py, extract_courses.py
 data/          syllabus text files and the extracted courses.json
 tests/         graph and syllabus tests (no API keys or servers needed)
@@ -194,5 +260,5 @@ The tests use a scripted fake chat model and patched services, so they need no A
 
 - [ ] Integration with the university main server (student records, authentication)
 - [ ] Official course codes in place of name-based codes
-- [ ] Persistent conversation storage (Postgres/Redis) in place of in-memory checkpoints
+- [x] Persistent conversation storage (Redis)
 - [ ] Streaming responses in the widget

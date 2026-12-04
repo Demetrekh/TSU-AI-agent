@@ -24,6 +24,8 @@ async def dev_chat(body: ChatRequest, runner: AgentRunner = Depends(get_runner))
         thread_id=thread_id,
         reply=result.reply,
         active_agent=result.active_agent,
+        kind=result.kind,
+        data=result.data,
         steps=result.steps,
         duration_ms=result.duration_ms,
     )

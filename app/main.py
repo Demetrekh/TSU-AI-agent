@@ -4,18 +4,17 @@ import asyncio
 import logging
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from langgraph.checkpoint.memory import InMemorySaver
-
 from app.agents.graph import build_graph
 from app.agents.runner import AgentRunner
+from app.checkpointer import open_checkpointer
 from app.config import get_settings
 from app.llm import LLMNotConfiguredError
 from app.logging_config import request_id_var, setup_logging
-from app.routers import chat, dev
+from app.routers import chat, dev, tutor
 from app.services.courses import get_embeddings
 from app.services.university import close_university_client
 
@@ -32,11 +31,15 @@ def _warm_up_embeddings() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    stack = AsyncExitStack()
+    # Redis when configured (conversations survive restarts), otherwise process memory.
+    checkpointer, app.state.conversation_store = await open_checkpointer(stack, settings)
     try:
-        # InMemorySaver keeps conversations in process memory; swap for a persistent
-        # checkpointer (e.g. Postgres/Redis) before running multiple workers.
-        app.state.runner = AgentRunner(build_graph(checkpointer=InMemorySaver()))
-        logger.info("Agent graph ready", extra={"event": "startup", "model": settings.llm_model})
+        app.state.runner = AgentRunner(build_graph(checkpointer=checkpointer))
+        logger.info(
+            "Agent graph ready",
+            extra={"event": "startup", "model": settings.llm_model, "conversation_store": app.state.conversation_store},
+        )
     except LLMNotConfiguredError as exc:
         app.state.runner = None
         logger.warning("Agent graph not started: %s", exc, extra={"event": "startup_degraded"})
@@ -57,6 +60,7 @@ async def lifespan(app: FastAPI):
     if warmup is not None and not warmup.done():
         warmup.cancel()
     await close_university_client()
+    await stack.aclose()
     logger.info("Shutdown complete", extra={"event": "shutdown"})
 
 
@@ -106,10 +110,14 @@ def create_app() -> FastAPI:
             "university_api_configured": settings.university_api_configured,
             "student_records": settings.university_mode or "unavailable",  # "api" | "mock" | "unavailable"
             "graylog_enabled": settings.graylog_enabled,
+            "redis_configured": settings.redis_configured,
+            # "redis" | "memory" (Redis configured but unreachable also means "memory")
+            "conversation_store": getattr(request.app.state, "conversation_store", None),
         }
 
     app.include_router(chat.router)
     app.include_router(dev.router)
+    app.include_router(tutor.router)
     return app
 
 

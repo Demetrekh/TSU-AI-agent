@@ -8,11 +8,12 @@ it is not configured. Fill in `.env` (see `.env.example`) to switch them on.
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-AgentName = Literal["general", "subject_chooser", "course_info"]
+AgentName = Literal["general", "subject_chooser", "course_info", "tutor", "exercises"]
 
 # Absolute, so `.env` and `data/` are found whatever folder a script is started from.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -58,6 +59,10 @@ class Settings(BaseSettings):
     subject_chooser_agent_api_key: SecretStr | None = None
     course_info_agent_model: str | None = None
     course_info_agent_api_key: SecretStr | None = None
+    tutor_agent_model: str | None = None
+    tutor_agent_api_key: SecretStr | None = None
+    exercises_agent_model: str | None = None
+    exercises_agent_api_key: SecretStr | None = None
 
     # --- Embeddings -----------------------------------------------------------------
     # "huggingface": local sentence-transformers model, free, no key (downloaded once, then cached).
@@ -94,6 +99,21 @@ class Settings(BaseSettings):
     # Mock mode only: student used when a chat request has no student_id, so every UI gets
     # personal recommendations. Never applied with the real API.
     university_mock_default_student: str | None = "demo"
+
+    # --- Redis (conversation storage) -----------------------------------------------
+    # When set, conversations are saved in Redis (LangGraph checkpointer), so they survive restarts
+    # and several instances can share them. Unset: kept in process memory.
+    # Needs Redis 8 or Redis Stack (JSON + Search modules), e.g. Redis Cloud's free database.
+    # Either a full URL (redis://user:pass@host:port/0, rediss:// for TLS) or the parts below.
+    redis_url: str | None = None
+    redis_host: str | None = None
+    redis_port: int = 6379
+    redis_username: str | None = None
+    redis_password: SecretStr | None = None
+    redis_db: int = 0
+    redis_ssl: bool = False
+    # Conversations expire after this many minutes without activity (None: never). Default 7 days.
+    redis_checkpoint_ttl_minutes: int | None = 7 * 24 * 60
 
     # --- Logging / Graylog --------------------------------------------------------
     log_level: str = "INFO"
@@ -142,6 +162,28 @@ class Settings(BaseSettings):
     @property
     def qdrant_configured(self) -> bool:
         return bool(self.qdrant_url)
+
+    @property
+    def redis_connection_url(self) -> str | None:
+        """Redis URL built from REDIS_URL, or from the host/port/user/password parts."""
+        if self.redis_url and "://" in self.redis_url:
+            return self.redis_url
+        address = self.redis_host or self.redis_url  # REDIS_URL may be just "host:port"
+        if not address:
+            return None
+        if ":" not in address:
+            address = f"{address}:{self.redis_port}"
+        auth = ""
+        if self.redis_password is not None:
+            auth = f"{quote(self.redis_username or '', safe='')}:{quote(self.redis_password.get_secret_value(), safe='')}@"
+        elif self.redis_username:
+            auth = f"{quote(self.redis_username, safe='')}@"
+        scheme = "rediss" if self.redis_ssl else "redis"
+        return f"{scheme}://{auth}{address}/{self.redis_db}"
+
+    @property
+    def redis_configured(self) -> bool:
+        return self.redis_connection_url is not None
 
     @property
     def university_api_configured(self) -> bool:

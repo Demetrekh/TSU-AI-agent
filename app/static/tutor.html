@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSU კურსების რეპეტიტორი</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<!--
+  TSU courses tutor (chat + Practice Lab). Opened by the chat widget as a full-page overlay when the
+  conversation reaches the tutor or exercises agent, or directly at /tutor and /tutor/practice.
+  Query: thread_id (continue a conversation), student_id, embed=1 (inside the widget), origin (widget page origin).
+-->
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673;
+    --border: #e1e4e8; --accent: #4f46e5; --accent-soft: #eef0ff;
+    --user: #4f46e5; --user-text: #fff; --danger: #c62828; --ok: #2e7d32; --warn: #b26a00; --code-bg: #0d1117;
+    --ag-tutor: #4f46e5; --ag-exercises: #0f8a5f; --ag-other: #64748b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115; --panel: #171a21; --text: #e6e8eb; --muted: #9aa3ae;
+      --border: #2a2f39; --accent: #8b85ff; --accent-soft: #23243a;
+      --user: #5b54e8; --danger: #ff6b6b; --ok: #66bb6a; --warn: #f0a640;
+      --ag-tutor: #8b85ff; --ag-exercises: #3ccf91; --ag-other: #94a3b8;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1115; --panel: #171a21; --text: #e6e8eb; --muted: #9aa3ae;
+    --border: #2a2f39; --accent: #8b85ff; --accent-soft: #23243a;
+    --user: #5b54e8; --danger: #ff6b6b; --ok: #66bb6a; --warn: #f0a640;
+    --ag-tutor: #8b85ff; --ag-exercises: #3ccf91; --ag-other: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Noto Sans Georgian", Roboto, sans-serif; }
+  button, select, input, textarea { font: inherit; }
+  button { cursor: pointer; }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); background: var(--panel); }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #0f8a5f);
+    color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 12px; letter-spacing: .02em; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .sub { font-size: 12px; color: var(--muted); }
+  .spacer { flex: 1; }
+  .tabs { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+  .tabs button { padding: 4px 14px; border-radius: 7px; font-size: 13px; color: var(--muted); background: none; border: 0; white-space: nowrap; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.active { background: var(--panel); color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .ghost { background: none; border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  .ghost:hover { border-color: var(--accent); }
+  .back { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+  .back:hover { filter: brightness(1.08); }
+  /* one color per agent: header pill, answer border and tag, hand-off divider */
+  .msg, .agent-pill, .handoff { --ag: var(--ag-other); }
+  [data-agent="tutor"] { --ag: var(--ag-tutor); }
+  [data-agent="exercises"] { --ag: var(--ag-exercises); }
+  .agent-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--ag); color: var(--ag); font-size: 12px; font-weight: 600; white-space: nowrap; transition: color .25s, border-color .25s; }
+  .agent-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ag); }
+  @media (max-width: 720px) { .tabs { order: 10; width: 100%; } .tabs button { flex: 1; } header .sub, .agent-pill { display: none; } }
+
+  /* ---------- layout ---------- */
+  .layout { flex: 1; display: flex; min-height: 0; position: relative; }
+  aside { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0;
+    background: var(--panel); border-right: 1px solid var(--border); }
+  .side-head { padding: 14px 14px 10px; border-bottom: 1px solid var(--border); }
+  .side-head h2 { font-size: 12px; margin: 0; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  .courses { flex: 1; overflow-y: auto; padding: 8px; }
+  .course { border-radius: 10px; margin-bottom: 4px; }
+  .course > button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 1px solid transparent;
+    border-radius: 10px; padding: 8px 10px; color: var(--text); font-weight: 600; font-size: 14px; }
+  .course > button:hover { background: var(--accent-soft); }
+  .course > button .chev { margin-left: auto; color: var(--muted); transition: transform .2s; }
+  .course.open > button .chev { transform: rotate(90deg); }
+  .topics { display: none; padding: 2px 0 6px 10px; }
+  .course.open .topics { display: block; }
+  .topic { display: flex; align-items: center; gap: 4px; }
+  .topic button { background: none; border: 0; color: var(--text); text-align: left; font-size: 13px; line-height: 1.4; padding: 5px 8px; border-radius: 7px; }
+  .topic .t { flex: 1; }
+  .topic .t:hover { background: var(--accent-soft); color: var(--accent); }
+  .topic .p { color: var(--muted); font-size: 12px; opacity: 0; }
+  .topic:hover .p { opacity: 1; }
+  .topic .p:hover { color: var(--ag-exercises); background: var(--accent-soft); }
+  .side-empty { padding: 14px; font-size: 13px; color: var(--muted); }
+  #sideBtn { display: none; }
+  @media (max-width: 900px) {
+    #sideBtn { display: inline-block; }
+    aside { display: none; position: absolute; inset: 0 auto 0 0; z-index: 10; width: min(300px, 88vw); box-shadow: 4px 0 24px rgba(0,0,0,.18); }
+    aside.open { display: flex; }
+    .topic .p { opacity: 1; }
+  }
+  .view { flex: 1; display: none; flex-direction: column; min-width: 0; }
+  .view.active { display: flex; }
+  main { flex: 1; overflow-y: auto; }
+  .thread { max-width: 880px; margin: 0 auto; padding: 24px 16px 8px; }
+
+  /* ---------- messages ---------- */
+  .welcome { text-align: center; padding: 36px 0 12px; }
+  .welcome h2 { margin: 0 0 6px; font-size: 24px; }
+  .welcome p { color: var(--muted); margin: 0 0 22px; }
+  .chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; text-align: left; }
+  .chip { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; color: var(--text); text-align: left; }
+  .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .chip small { display: block; color: var(--muted); font-size: 12px; }
+  .msg { display: flex; margin: 14px 0; animation: in .25s ease; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .msg.user { justify-content: flex-end; }
+  .bubble { max-width: 85%; border-radius: 14px; padding: 10px 14px; overflow-wrap: anywhere; }
+  .user .bubble { background: var(--user); color: var(--user-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .assistant .bubble { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--ag);
+    border-bottom-left-radius: 4px; max-width: 100%; width: 100%; }
+  .error .bubble { border-color: var(--danger); color: var(--danger); }
+  .agent-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--ag); margin-bottom: 6px; }
+  .agent-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ag); }
+  .handoff { display: flex; align-items: center; gap: 10px; margin: 18px 0 6px; font-size: 12px; color: var(--ag); font-weight: 600; }
+  .handoff::before, .handoff::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .md p { margin: 0 0 10px; } .md p:last-child { margin-bottom: 0; }
+  .md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
+  .md h3, .md h4 { margin: 12px 0 6px; font-size: 15px; }
+  .md code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .codebox { margin: 10px 0; border-radius: 10px; overflow: hidden; background: var(--code-bg); }
+  .codebar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; color: #9aa3ae; background: #161b22; }
+  .codebar button { background: none; border: 1px solid #30363d; color: #c9d1d9; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+  .codebox pre { margin: 0; overflow-x: auto; }
+  .codebox code { font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; padding: 14px !important; display: block; background: none; }
+  .typing { display: inline-flex; gap: 4px; padding: 4px 0; }
+  .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: b 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes b { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+
+  /* ---------- exercise cards ---------- */
+  .ex { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--bg); }
+  .ex-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ex-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--ag-exercises); display: grid; place-items: center; font-size: 16px; }
+  .ex-head h4 { margin: 0; font-size: 16px; flex: 1; min-width: 0; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .badge.beginner { color: var(--ok); border-color: var(--ok); }
+  .badge.intermediate { color: var(--warn); border-color: var(--warn); }
+  .badge.advanced { color: var(--danger); border-color: var(--danger); }
+  .ex-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .ex-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; margin: 14px 0 6px; }
+  .attempt { width: 100%; min-height: 150px; resize: vertical; border: 0; display: block; padding: 14px; background: var(--code-bg); color: #e6edf3;
+    font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; tab-size: 4; }
+  .attempt:focus { outline: none; }
+  .attempt.text { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font-family: inherit; min-height: 110px; }
+  details.reveal { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+  details.reveal summary { cursor: pointer; padding: 7px 12px; font-size: 13px; font-weight: 600; color: var(--accent); }
+  details.reveal[open] summary { border-bottom: 1px solid var(--border); }
+  details.reveal .body { padding: 10px 12px; }
+  .ex-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .primary { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 600; white-space: nowrap; }
+  .primary.green { background: var(--ag-exercises); }
+  .primary:disabled, .ghost:disabled { opacity: .5; cursor: not-allowed; }
+  .verdict { font-weight: 700; margin-bottom: 6px; }
+  .verdict.correct { color: var(--ok); } .verdict.partially_correct { color: var(--warn); } .verdict.incorrect { color: var(--danger); }
+  .next { margin-top: 8px; font-size: 14px; color: var(--muted); }
+
+  /* ---------- practice lab ---------- */
+  .lab { max-width: 900px; margin: 0 auto; padding: 28px 16px 64px; width: 100%; }
+  .picker { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 22px; }
+  .picker h2 { margin: 0 0 4px; font-size: 22px; }
+  .picker p { margin: 0 0 14px; color: var(--muted); }
+  .picker .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 640px) { .picker .row { grid-template-columns: 1fr; } }
+  .picker label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .picker select, .picker input { padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; }
+  .levels { display: flex; gap: 6px; margin: 12px 0 14px; flex-wrap: wrap; }
+  .level { border: 1px solid var(--border); background: none; color: var(--muted); border-radius: 999px; padding: 4px 14px; font-size: 13px; }
+  .level.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .lab-empty { text-align: center; color: var(--muted); padding: 28px 0; }
+  .lab-feed .msg { margin: 12px 0; }
+  .skeleton { height: 200px; border-radius: 14px; border: 1px solid var(--border);
+    background: linear-gradient(90deg, var(--panel) 25%, var(--accent-soft) 50%, var(--panel) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+  /* ---------- composer + banner ---------- */
+  footer { border-top: 1px solid var(--border); background: var(--panel); }
+  .composer { max-width: 880px; margin: 0 auto; padding: 12px 16px 14px; }
+  .inputrow { display: flex; gap: 8px; align-items: flex-end; }
+  #input { flex: 1; resize: none; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); max-height: 200px; }
+  #input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .banner { display: none; max-width: 880px; margin: 12px auto 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--accent-soft); font-size: 14px; }
+  .banner.show { display: block; }
+  .banner a { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <button class="ghost" id="sideBtn" title="კურსები">☰</button>
+  <div class="logo">TSU</div>
+  <div>
+    <h1>კურსების რეპეტიტორი</h1>
+    <div class="sub">ახსნა, მაგალითები და სავარჯიშოები შენი კურსების სილაბუსებიდან</div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="chat" class="active">💬 ჩატი</button>
+    <button data-tab="practice">🏋️ პრაქტიკა</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="agent-pill" id="agentPill" data-agent="tutor"><span class="dot"></span><span id="agentName">რეპეტიტორი</span></div>
+  <button class="ghost" id="newChat" title="ახალი საუბარი">↻ ახალი</button>
+  <button class="ghost" id="themeBtn" title="თემა">◐</button>
+  <button class="ghost back" id="backBtn">← პორტალზე დაბრუნება</button>
+</header>
+
+<div class="layout">
+  <aside id="sidebar">
+    <div class="side-head"><h2>ჩემი კურსები</h2></div>
+    <div class="courses" id="courses"><div class="side-empty">იტვირთება…</div></div>
+  </aside>
+
+  <section class="view active" id="view-chat">
+    <main id="scroller">
+      <div class="thread" id="thread"></div>
+      <div class="banner" id="banner"></div>
+    </main>
+    <footer>
+      <div class="composer">
+        <div class="inputrow">
+          <textarea id="input" rows="1" maxlength="4000" placeholder="ჰკითხე რეპეტიტორს, მაგ. „ამიხსენი რა არის პოლიმორფიზმი“"></textarea>
+          <button class="primary" id="send">გაგზავნა</button>
+        </div>
+        <div class="hint">Enter — გაგზავნა · Shift+Enter — ახალი ხაზი · აირჩიე თემა მარცხნივ</div>
+      </div>
+    </footer>
+  </section>
+
+  <section class="view" id="view-practice">
+    <main>
+      <div class="lab">
+        <div class="picker">
+          <h2>🏋️ პრაქტიკის ლაბორატორია</h2>
+          <p>აირჩიე კურსი, თემა და დონე — მიიღებ სავარჯიშოს, დაწერ ამოხსნას და რეპეტიტორი შეგიმოწმებს.</p>
+          <div class="row">
+            <label>კურსი <select id="labCourse"></select></label>
+            <label>თემა <select id="labTopic"></select></label>
+          </div>
+          <div class="levels" id="levels">
+            <button class="level active" data-level="beginner">დამწყები</button>
+            <button class="level" data-level="intermediate">საშუალო</button>
+            <button class="level" data-level="advanced">მოწინავე</button>
+          </div>
+          <button class="primary green" id="labGo">სავარჯიშოს შექმნა</button>
+        </div>
+        <div class="lab-feed" id="labFeed"></div>
+      </div>
+    </main>
+  </section>
+</div>
+
+<script>
+(() => {
+  const TUTOR_AGENTS = ["tutor", "exercises"];
+  const AGENT_LABELS = { tutor: "რეპეტიტორი", exercises: "სავარჯიშოები", general: "ასისტენტი",
+                         subject_chooser: "საგნების შერჩევა", course_info: "კურსის ინფორმაცია" };
+  const LEVELS = { beginner: "დამწყები", intermediate: "საშუალო", advanced: "მოწინავე" };
+  const params = new URLSearchParams(location.search);
+  const embedded = params.get("embed") === "1" && window.parent !== window;
+  const parentOrigin = params.get("origin") || "*";
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
+  };
+  let threadId = params.get("thread_id") || store.get("tsu_tutor_thread");
+  const studentId = params.get("student_id") || store.get("tsu_widget_student") || "";
+  let activeAgent = "tutor";
+  let history = [];          // [{role, content, agent, kind, data}]
+  let courses = [];
+  let level = "beginner";
+  let busy = false;
+
+  const $ = (id) => document.getElementById(id);
+  const thread = $("thread"), input = $("input");
+
+  // ---------------------------------------------------------------- formatting
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  function codeBlock(code, lang) {
+    const language = (lang || "").toLowerCase().replace("c++", "cpp");
+    const cls = language && window.hljs && hljs.getLanguage(language) ? `language-${language}` : "";
+    return `<div class="codebox"><div class="codebar"><span>${esc(language || "code")}</span><button data-copy>კოპირება</button></div>` +
+           `<pre><code class="${cls}">${esc(String(code).replace(/^\n+|\s+$/g, ""))}</code></pre></div>`;
+  }
+  // Small safe Markdown: fenced code, headings, lists, paragraphs, **bold**, `code`.
+  function md(text) {
+    const parts = String(text || "").split(/```([\w+#-]*)\n?([\s\S]*?)```/g);
+    let html = "";
+    for (let i = 0; i < parts.length; i += 3) {
+      html += blocks(parts[i]);
+      if (i + 2 < parts.length) html += codeBlock(parts[i + 2], parts[i + 1]);
+    }
+    return `<div class="md">${html}</div>`;
+  }
+  function blocks(text) {
+    let html = "", list = null, para = [];
+    const flushPara = () => { if (para.length) { html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; } };
+    const flushList = () => { if (list) { html += `<${list.tag}>${list.items.map((x) => `<li>${inline(x)}</li>`).join("")}</${list.tag}>`; list = null; } };
+    for (const line of text.split("\n")) {
+      const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/), h = line.match(/^#{1,6}\s+(.*)/);
+      if (ul || ol) {
+        flushPara();
+        const tag = ul ? "ul" : "ol";
+        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+        list.items.push((ul || ol)[1]);
+      } else if (h) { flushPara(); flushList(); html += `<h4>${inline(h[1])}</h4>`; }
+      else if (!line.trim()) { flushPara(); flushList(); }
+      else { flushList(); para.push(line); }
+    }
+    flushPara(); flushList();
+    return html;
+  }
+  const highlight = (el) => el.querySelectorAll("pre code[class*=language-]").forEach((c) => window.hljs && hljs.highlightElement(c));
+
+  // ---------------------------------------------------------------- rendering
+  function renderExercise(d) {
+    const isCode = !!(d.starter_code && d.starter_code.trim());
+    return `<div class="ex" data-title="${esc(d.title)}" data-lang="${esc(d.language || "")}">
+      <div class="ex-head"><div class="ex-icon">🏋️</div><h4>${esc(d.title)}</h4><span class="badge ${esc(d.level)}">${esc(LEVELS[d.level] || d.level)}</span></div>
+      <div class="ex-meta">${esc([d.topic, courseName(d.course_code)].filter(Boolean).join(" · "))}</div>
+      <div class="ex-label">დავალება</div>${md(d.task)}
+      ${isCode ? `<div class="ex-label">საწყისი კოდი</div>${codeBlock(d.starter_code, d.language)}` : ""}
+      <div class="ex-label">შენი ამოხსნა</div>
+      ${isCode ? `<div class="codebox"><div class="codebar"><span>დაწერე აქ</span></div><textarea class="attempt" spellcheck="false">${esc(d.starter_code)}</textarea></div>`
+               : `<textarea class="attempt text" placeholder="დაწერე შენი პასუხი…"></textarea>`}
+      <details class="reveal"><summary>💡 მინიშნება</summary><div class="body">${md(d.hint)}</div></details>
+      <div class="ex-actions">
+        <button class="primary green" data-check>✓ შემოწმება</button>
+        <button class="ghost" data-solution>ამოხსნის ჩვენება</button>
+        <button class="ghost" data-another>კიდევ ერთი სავარჯიშო</button>
+      </div></div>`;
+  }
+  function renderAssistant(m) {
+    const d = m.data;
+    if (m.kind === "explanation" && d) return md(d.explanation) + (d.code && d.code.trim() ? codeBlock(d.code, d.language) : "");
+    if (m.kind === "exercise" && d) return renderExercise(d);
+    if (m.kind === "review" && d) {
+      const label = { correct: "✅ სწორია!", partially_correct: "🟡 ნაწილობრივ სწორია", incorrect: "❌ ჯერ არ არის სწორი" }[d.verdict] || "";
+      return `<div class="verdict ${esc(d.verdict)}">${label}</div>${md(d.feedback)}${d.next_step ? `<div class="next">➡️ ${inline(d.next_step)}</div>` : ""}`;
+    }
+    if (m.kind === "message" && d) return md(d.message);
+    return md(m.content);
+  }
+  function messageEl(m) {
+    const row = document.createElement("div");
+    row.className = `msg ${m.role}${m.error ? " error" : ""}`;
+    if (m.role === "user") row.innerHTML = `<div class="bubble">${esc(m.content)}</div>`;
+    else {
+      row.dataset.agent = m.agent || "";
+      const tag = m.agent ? `<div class="agent-tag">${esc(AGENT_LABELS[m.agent] || m.agent)}</div>` : "";
+      row.innerHTML = `<div class="bubble">${tag}${m.error ? esc(m.content) : renderAssistant(m)}</div>`;
+    }
+    highlight(row);
+    return row;
+  }
+  function handoffEl(agent) {
+    const div = document.createElement("div");
+    div.className = "handoff"; div.dataset.agent = agent;
+    div.textContent = `${AGENT_LABELS[agent] || agent}`;
+    return div;
+  }
+  function welcome() {
+    thread.innerHTML = `<div class="welcome"><h2>რისი სწავლა გინდა დღეს? 🎓</h2>
+      <p>აირჩიე კურსი და თემა მარცხნივ, ან დასვი კითხვა ქვემოთ.</p><div class="chips" id="chips"></div></div>`;
+    const ideas = [];
+    for (const c of courses.slice(0, 4)) if (c.topics?.length) ideas.push([c.topics[0], c.name]);
+    if (!ideas.length) ideas.push(["ობიექტზე ორიენტირებული პროგრამირება", "ამიხსენი საფუძვლები"], ["დიზაინის პატერნები", "რა არის Singleton?"]);
+    $("chips").innerHTML = ideas.map(([t, s]) => `<button class="chip" data-topic="${esc(t)}" data-course="${esc(s)}">${esc(t)}<small>${esc(s)}</small></button>`).join("");
+  }
+  function renderThread() {
+    thread.innerHTML = "";
+    if (!history.length) { welcome(); return; }
+    let agent = null;
+    for (const m of history) {
+      if (m.role === "assistant" && m.agent && agent && m.agent !== agent) thread.appendChild(handoffEl(m.agent));
+      if (m.role === "assistant" && m.agent) agent = m.agent;
+      thread.appendChild(messageEl(m));
+    }
+    scrollDown();
+  }
+  // Practice Lab feed: the latest exercise and everything the exercises agent said after it.
+  function renderLab() {
+    const feed = $("labFeed");
+    const idx = history.map((m) => m.kind).lastIndexOf("exercise");
+    if (idx < 0) { feed.innerHTML = `<div class="lab-empty">აქ გამოჩნდება შენი სავარჯიშო.</div>`; return; }
+    feed.innerHTML = "";
+    history.slice(idx).forEach((m) => feed.appendChild(messageEl(m)));
+  }
+  function setAgent(agent) {
+    activeAgent = agent;
+    $("agentPill").dataset.agent = agent;
+    $("agentName").textContent = AGENT_LABELS[agent] || agent;
+  }
+  const scrollDown = () => { const s = $("scroller"); s.scrollTop = s.scrollHeight; };
+
+  // ---------------------------------------------------------------- API
+  async function api(path, options) {
+    const res = await fetch(path, options);
+    const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`);
+    return data;
+  }
+  async function loadHistory() {
+    if (!threadId) { renderThread(); renderLab(); return; }
+    try {
+      const data = await api(`/chat/history?thread_id=${encodeURIComponent(threadId)}`);
+      history = data.messages; setAgent(data.active_agent);
+    } catch { history = []; }
+    renderThread(); renderLab();
+  }
+  async function loadCourses() {
+    try { courses = await api("/tutor/courses"); }
+    catch (e) { $("courses").innerHTML = `<div class="side-empty">კურსები ვერ ჩაიტვირთა (${esc(e.message)}).</div>`; return; }
+    $("courses").innerHTML = courses.map((c, i) => `
+      <div class="course" data-i="${i}"><button data-toggle>📘 <span>${esc(c.name)}</span><span class="chev">›</span></button>
+        <div class="topics">${(c.topics || []).map((t, j) => `<div class="topic"><button class="t" data-explain="${j}">${esc(t)}</button>` +
+          `<button class="p" data-practice="${j}" title="ვარჯიში ამ თემაზე">🏋️</button></div>`).join("") || `<div class="side-empty">თემები არ არის</div>`}</div></div>`).join("")
+      || `<div class="side-empty">კურსები ჯერ არ არის ატვირთული.</div>`;
+    $("labCourse").innerHTML = courses.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("");
+    fillTopics();
+    if (!history.length) welcome();
+  }
+  function fillTopics() {
+    const c = courses[$("labCourse").value];
+    $("labTopic").innerHTML = (c?.topics || []).map((t) => `<option>${esc(t)}</option>`).join("") || `<option value="">—</option>`;
+  }
+  const courseName = (code) => courses.find((c) => c.code === code)?.name || "";
+
+  // Sends a message. `agent` forces the agent (sidebar/lab actions); typed messages go to the active one.
+  async function send(text, { agent = null, show = text } = {}) {
+    text = text.trim();
+    if (!text || busy) return;
+    busy = true; updateUi();
+    if (!agent && !TUTOR_AGENTS.includes(activeAgent)) agent = "tutor";
+    history.push({ role: "user", content: show });
+    renderThread(); renderLab();
+    const pending = messageEl({ role: "assistant", agent: agent || activeAgent, content: "" });
+    pending.querySelector(".bubble").insertAdjacentHTML("beforeend", `<div class="typing"><span></span><span></span><span></span></div>`);
+    thread.appendChild(pending); scrollDown();
+    if (currentTab() === "practice") $("labFeed").insertAdjacentHTML("beforeend", `<div class="skeleton"></div>`);
+    try {
+      const data = await api("/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, thread_id: threadId, student_id: studentId || null, agent }),
+      });
+      threadId = data.thread_id; store.set("tsu_tutor_thread", threadId);
+      history.push({ role: "assistant", content: data.reply, agent: data.active_agent, kind: data.kind, data: data.data });
+      setAgent(data.active_agent);
+      if (!TUTOR_AGENTS.includes(data.active_agent)) leaveTutor(data);
+    } catch (e) {
+      history.push({ role: "assistant", content: `შეცდომა: ${e.message}`, error: true });
+    } finally {
+      busy = false; renderThread(); renderLab(); updateUi();
+      if (currentTab() === "chat") input.focus();
+    }
+  }
+
+  // The conversation moved to a non-tutor agent: hand control back to the widget (or show a note).
+  function leaveTutor(data) {
+    if (embedded) { parent.postMessage({ type: "tsu-tutor-exit", thread_id: threadId, reply: data.reply, active_agent: data.active_agent }, parentOrigin); return; }
+    $("banner").innerHTML = `საუბარი გადავიდა ასისტენტთან (${esc(AGENT_LABELS[data.active_agent] || data.active_agent)}). <a href="/portal">პორტალზე დაბრუნება →</a>`;
+    $("banner").classList.add("show");
+  }
+  async function goBack() {
+    if (threadId && TUTOR_AGENTS.includes(activeAgent)) {
+      try { await api("/chat/handback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread_id: threadId, agent: "general" }) }); } catch {}
+    }
+    if (embedded) parent.postMessage({ type: "tsu-tutor-close", thread_id: threadId }, parentOrigin);
+    else location.href = "/portal";
+  }
+
+  // ---------------------------------------------------------------- actions
+  const currentTab = () => document.querySelector(".tabs .active").dataset.tab;
+  function setTab(tab) {
+    document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tab}`));
+    if (tab === "chat") { scrollDown(); input.focus(); }
+  }
+  function explain(topic, course) {
+    $("sidebar").classList.remove("open"); setTab("chat");
+    send(`ამიხსენი თემა „${topic}“${course ? ` (კურსი: ${course.name}, კოდი ${course.code})` : ""}.`, { agent: "tutor", show: `📘 ამიხსენი: ${topic}` });
+  }
+  function practice(topic, course, lvl = level) {
+    $("sidebar").classList.remove("open"); setTab("practice");
+    send(`მომეცი ${LEVELS[lvl]} დონის (${lvl}) სავარჯიშო თემაზე „${topic}“${course ? ` (კურსი: ${course.name}, კოდი ${course.code})` : ""}.`,
+         { agent: "exercises", show: `🏋️ სავარჯიშო: ${topic} · ${LEVELS[lvl]}` });
+  }
+  function onExerciseClick(e) {
+    const ex = e.target.closest(".ex"); if (!ex) return;
+    const title = ex.dataset.title;
+    if (e.target.closest("[data-check]")) {
+      const answer = ex.querySelector(".attempt").value.trim();
+      if (!answer) return;
+      const lang = ex.dataset.lang;
+      const body = lang ? `\`\`\`${lang}\n${answer}\n\`\`\`` : answer;
+      send(`ჩემი ამოხსნა სავარჯიშოზე „${title}“:\n${body}`, { agent: "exercises", show: `✓ შემოწმება: ${title}\n\n${answer}` });
+    } else if (e.target.closest("[data-solution]")) {
+      send(`მაჩვენე სავარჯიშოს „${title}“ ამოხსნა და ამიხსენი.`, { agent: "exercises", show: `ამოხსნის ჩვენება: ${title}` });
+    } else if (e.target.closest("[data-another]")) {
+      send(`მომეცი კიდევ ერთი მსგავსი სავარჯიშო, იმავე თემაზე და დონეზე.`, { agent: "exercises", show: "კიდევ ერთი სავარჯიშო" });
+    }
+  }
+  function updateUi() {
+    $("send").disabled = busy || !input.value.trim();
+    $("labGo").disabled = busy || !courses.length;
+    document.querySelectorAll(".ex-actions button").forEach((b) => (b.disabled = busy));
+  }
+
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  $("courses").addEventListener("click", (e) => {
+    const box = e.target.closest(".course"); if (!box) return;
+    const course = courses[box.dataset.i];
+    if (e.target.closest("[data-toggle]")) box.classList.toggle("open");
+    else if (e.target.closest("[data-explain]")) explain(course.topics[e.target.closest("[data-explain]").dataset.explain], course);
+    else if (e.target.closest("[data-practice]")) practice(course.topics[e.target.closest("[data-practice]").dataset.practice], course);
+  });
+  thread.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (chip) explain(chip.dataset.topic, courses.find((c) => c.name === chip.dataset.course));
+  });
+  for (const el of [thread, $("labFeed")]) {
+    el.addEventListener("click", onExerciseClick);
+    el.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-copy]"); if (!btn) return;
+      try { await navigator.clipboard.writeText(btn.closest(".codebox").querySelector("code").innerText); btn.textContent = "დაკოპირდა"; }
+      catch { btn.textContent = "ვერ მოხერხდა"; }
+      setTimeout(() => (btn.textContent = "კოპირება"), 1500);
+    });
+  }
+  $("labCourse").addEventListener("change", fillTopics);
+  $("levels").addEventListener("click", (e) => {
+    const b = e.target.closest(".level"); if (!b) return;
+    level = b.dataset.level;
+    document.querySelectorAll(".level").forEach((x) => x.classList.toggle("active", x === b));
+  });
+  $("labGo").addEventListener("click", () => {
+    const course = courses[$("labCourse").value], topic = $("labTopic").value;
+    if (course) practice(topic || course.name, course);
+  });
+  input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; updateUi(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("send").click(); } });
+  $("send").addEventListener("click", () => { const t = input.value; input.value = ""; input.style.height = "auto"; send(t); });
+  $("sideBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+  $("backBtn").addEventListener("click", goBack);
+  $("newChat").addEventListener("click", () => {
+    threadId = null; store.set("tsu_tutor_thread", null); history = []; setAgent("tutor");
+    $("banner").classList.remove("show"); renderThread(); renderLab();
+  });
+  // Inside the widget the conversation belongs to the widget, so "new chat" stays there.
+  if (embedded) $("newChat").style.display = "none";
+  $("themeBtn").addEventListener("click", () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark"; store.set("tsu_tutor_theme", root.dataset.theme);
+  });
+  if (store.get("tsu_tutor_theme")) document.documentElement.dataset.theme = store.get("tsu_tutor_theme");
+  if (!embedded && !document.referrer) $("backBtn").textContent = "← პორტალი";
+  if (location.pathname.endsWith("/practice")) setTab("practice");
+
+  updateUi();
+  Promise.all([loadHistory(), loadCourses()]).then(updateUi);
+})();
+</script>
+</body>
+</html>

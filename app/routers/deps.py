@@ -52,7 +52,7 @@ async def run_turn(runner: AgentRunner, body: ChatRequest) -> tuple[str, TurnRes
                "default_student_used": student_id is not None and not body.student_id},
     )
     try:
-        return thread_id, await runner.run(body.message, thread_id, student_id)
+        return thread_id, await runner.run(body.message, thread_id, student_id, agent=body.agent)
     except Exception as exc:
         logger.exception("Chat turn failed", extra={"event": "turn_failed"})
         raise HTTPException(
